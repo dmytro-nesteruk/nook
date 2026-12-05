@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1](https://github.com/dmytro-nesteruk/nook/compare/v0.3.0...v0.3.1) (2026-12-05)
+
+### Bug Fixes
+
+* **tabs:** don't reload a closed pinned tab after closing a tab ([13b13c2](https://github.com/dmytro-nesteruk/nook/commit/13b13c231c05b1d07de10944495bdc17abcb5c38))
+
 ## [0.3.0](https://github.com/dmytro-nesteruk/nook/compare/v0.2.1...v0.3.0) (2026-12-05)
 
 ### Features

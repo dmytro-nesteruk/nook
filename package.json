@@ -1,7 +1,7 @@
 {
   "name": "nook",
   "productName": "Nook",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Pet project: a private Arc-style browser with workspaces and vertical tabs",
   "main": "./out/main/index.js",
   "license": "MIT",
