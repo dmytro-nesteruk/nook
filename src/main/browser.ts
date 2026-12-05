@@ -1237,8 +1237,14 @@ export class Browser {
     this.destroyView(tab.id)
     if (remove) ws.tabs.splice(idx, 1)
     if (ws.activeTabId !== tab.id) return
+    // The next active tab is an open one: a regular tab or a loaded pinned one, the nearest after the
+    // closed tab (or before it). Unloaded pinned tabs are "closed": none open — the empty space screen
+    // instead of loading a pinned tab again.
     const rest = ws.tabs.filter((t) => t !== tab)
-    const next = rest.find((t) => t.id === sibling) ?? rest[Math.min(idx, rest.length - 1)] ?? null
+    const open = (t: Tab): boolean => !t.pinned || this.views.has(t.id)
+    const at = Math.min(idx, rest.length)
+    const next =
+      rest.find((t) => t.id === sibling) ?? rest.slice(at).find(open) ?? rest.slice(0, at).reverse().find(open) ?? null
     ws.activeTabId = next?.id ?? null
     if (next && ws.id === this.state.activeWorkspaceId) this.ensureView(ws, next).webContents.focus()
   }
