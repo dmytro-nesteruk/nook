@@ -1314,12 +1314,15 @@ export class Browser {
     this.changed()
   }
 
-  /** Removes the tab's view, deletes the tab if needed and picks a new active one. */
-  private detach(ws: Workspace, tab: Tab, remove: boolean): void {
+  /**
+   * Removes the tab's view (unless keepView: the tab moves to another space of the same profile and
+   * takes its live page along), deletes the tab if needed and picks a new active one.
+   */
+  private detach(ws: Workspace, tab: Tab, remove: boolean, keepView = false): void {
     const idx = ws.tabs.indexOf(tab)
     // A split view pane was closed: the neighboring pane becomes active, not just the next tab.
     const sibling = splitOf(ws, tab.id)?.tabs.find((id) => id !== tab.id)
-    this.destroyView(tab.id)
+    if (!keepView) this.destroyView(tab.id)
     if (remove) ws.tabs.splice(idx, 1)
     if (ws.activeTabId !== tab.id) return
     // The next active tab is an open one: a regular tab or a loaded pinned one, the nearest after the
@@ -1492,12 +1495,16 @@ export class Browser {
     if (id) this.togglePin(id)
   }
 
-  /** Another space = another session, so the page will be loaded there anew. */
+  /**
+   * A space of the same profile has the same session: the tab goes there as it is, page and all. Another
+   * profile's space has another session (a page can't change its session), so the page is loaded there
+   * anew.
+   */
   private moveTabToWorkspace(tabId: string, wsId: string): void {
     const hit = this.find(tabId)
     const target = this.state.workspaces.find((w) => w.id === wsId)
     if (!hit || !target || target === hit.ws) return
-    this.detach(hit.ws, hit.tab, true)
+    this.detach(hit.ws, hit.tab, true, target.profileId === hit.ws.profileId)
     hit.tab.pinned = false
     hit.tab.pinnedUrl = undefined
     target.tabs.splice(this.insertIndex(target), 0, hit.tab)
@@ -2296,8 +2303,9 @@ export class Browser {
       others.length
         ? {
             label: tr('tab.moveToSpace'),
+            // Another profile's space loads the page anew (and without this profile's logins): said so.
             submenu: others.map((o) => ({
-              label: menuLabel(o.name),
+              label: menuLabel(o.profileId === ws.profileId ? o.name : tr('tab.otherProfile', { name: o.name })),
               click: () => this.moveTabToWorkspace(tab.id, o.id),
             })),
           }
@@ -2468,11 +2476,80 @@ export class Browser {
           this.win?.webContents.send('color-picker', id)
         },
       },
+      // The temporary space's profile is its own, in memory only.
+      ...(ws.temporary ? [] : [{ label: tr('ws.profile'), submenu: this.profileMenuItems(ws) }]),
       { type: 'separator' },
       ws.temporary
         ? { label: tr('ws.closeTemporary'), click: () => void this.deleteWorkspace(id) }
         : { label: tr('ws.delete'), enabled: this.canDeleteWorkspace(ws), click: () => void this.deleteWorkspace(id) },
     ])
+  }
+
+  /** A profile as people know it: by the spaces that use it. */
+  private profileLabel(profile: Profile): string {
+    return this.state.workspaces
+      .filter((w) => w.profileId === profile.id)
+      .map((w) => w.name)
+      .join(', ')
+  }
+
+  /** "Profile ▸" in a space's menu: the profiles to share, or a new one of its own. */
+  private profileMenuItems(ws: Workspace): MenuItemConstructorOptions[] {
+    return [
+      ...this.state.profiles
+        .filter((p) => !p.temporary)
+        .map((p): MenuItemConstructorOptions => ({
+          label: menuLabel(this.profileLabel(p)),
+          type: 'radio',
+          checked: p.id === ws.profileId,
+          click: () => void this.setWorkspaceProfile(ws.id, p.id),
+        })),
+      { type: 'separator' },
+      // Alone in its profile already: a new one would be the same, only empty.
+      {
+        label: tr('ws.newProfile'),
+        enabled: !this.lastOfProfile(ws),
+        click: () => void this.setWorkspaceProfile(ws.id, null),
+      },
+    ]
+  }
+
+  /**
+   * Moves a space to another profile (null: a new one of its own). Its pages can't change session:
+   * they are loaded anew, with the other profile's cookies. If the space was its old profile's last
+   * one, that profile goes, data and all (after confirmation).
+   */
+  private async setWorkspaceProfile(id: string, profileId: string | null): Promise<void> {
+    const ws = this.state.workspaces.find((w) => w.id === id)
+    if (!ws || ws.temporary || ws.profileId === profileId || !this.win) return
+    const old = { ...ws }
+    const last = this.lastOfProfile(ws)
+    if (last) {
+      const { response } = await dialog.showMessageBox(this.win, {
+        type: 'warning',
+        buttons: [tr('ws.profileSwitch'), tr('common.cancel')],
+        defaultId: 1,
+        cancelId: 1,
+        message: tr('ws.profileSwitchTitle', { name: ws.name }),
+        detail: tr('ws.profileSwitchDetail'),
+      })
+      if (response !== 0) return
+    }
+    if (!profileId) {
+      profileId = uid()
+      this.state.profiles.push({ id: profileId, name: ws.name, permissions: {} })
+    }
+    const active = ws.tabs.find((t) => t.id === ws.activeTabId)
+    const activeOpen = !!active && this.views.has(active.id)
+    for (const tab of ws.tabs) this.destroyView(tab.id)
+    for (const mini of [...this.minis]) if (mini.wsId === id) mini.close()
+    ws.profileId = profileId
+    this.prepareSession(ws, session.fromPartition(partitionFor(ws)))
+    if (last) await this.deleteProfile(old)
+    // The open active tab of the space on screen comes back at once, in its new session.
+    if (active && activeOpen && ws.id === this.state.activeWorkspaceId) this.ensureView(ws, active)
+    this.layout()
+    this.changed()
   }
 
   private pageMenu(tabId: string, wc: WebContents, p: ContextMenuParams): void {
