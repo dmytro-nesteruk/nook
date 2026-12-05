@@ -122,6 +122,7 @@ a separate profile `Nook Dev` next to it, so both can run at the same time.
 | Ctrl+click on a tab       | ⌘+click on a tab | Show beside the active one (split view)               |
 | Drag a tab onto the page  | (same)           | Put it on that side of the pane (split view, up to 3) |
 | Drag in the pinned area   | (same)           | Reorder, move into / out of a folder (nested)         |
+| Drag the sidebar's edge   | (same)           | Resize it (double-click: the default width)           |
 | Ctrl+F, F3 / Shift+F3     | ⌘F, ⌘G / ⇧⌘G     | Find on page                                          |
 | Ctrl+,                    | ⌘,               | Settings                                              |
 | Ctrl+S                    | ⌘S               | Hide / show sidebar                                   |

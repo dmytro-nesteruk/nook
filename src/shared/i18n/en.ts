@@ -242,6 +242,7 @@ export const en = {
   'drop.full': 'Up to 3 tabs side by side',
   'split.dividerTitle': 'Drag to resize; double-click to make equal',
   'sidebar.newTab': 'New tab',
+  'sidebar.resize': 'Drag to resize, double-click for the default width',
   'tabs.newTab': 'New tab',
   'tabs.pinHint': 'Drag a tab here to pin it',
   'tabItem.prompting': 'The site is asking for permission',

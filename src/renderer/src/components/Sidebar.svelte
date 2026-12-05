@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { UiState, Workspace } from '../../../shared/types'
+  import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, type UiState, type Workspace } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import AddressBar from './AddressBar.svelte'
@@ -18,9 +18,50 @@
   const tabs = $derived(ws.tabs.filter((t) => !t.pinned))
   const activeTab = $derived(ws.tabs.find((t) => t.id === ws.activeTabId) ?? null)
 
+  // ---------- Resizing: dragging the right edge ----------
+
+  let resize = $state<{ startX: number; startWidth: number } | null>(null)
+  let queued = false
+
+  function down(e: PointerEvent): void {
+    if (e.button !== 0) return
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    resize = { startX: e.clientX, startWidth: s.sidebarWidth }
+  }
+
+  function move(e: PointerEvent): void {
+    if (!resize) return
+    const width = Math.round(resize.startWidth + e.clientX - resize.startX)
+    app.sidebarWidth = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width))
+    // The sidebar follows the mouse right away; the main process (the page) gets at most one update per frame.
+    if (queued) return
+    queued = true
+    requestAnimationFrame(() => {
+      queued = false
+      if (resize && app.sidebarWidth !== null) cmd({ type: 'sidebarWidth', width: app.sidebarWidth })
+    })
+  }
+
+  function up(): void {
+    if (!resize) return
+    resize = null
+    if (app.sidebarWidth !== null) cmd({ type: 'sidebarWidth', width: app.sidebarWidth, done: true })
+  }
+
+  /** Double click on the edge: the default width. */
+  function reset(): void {
+    app.sidebarWidth = SIDEBAR_WIDTH
+    cmd({ type: 'sidebarWidth', width: SIDEBAR_WIDTH, done: true })
+  }
+
+  // The main process has the new width: the UI goes back to its state.
+  $effect(() => {
+    if (!resize && app.sidebarWidth === s.sidebarWidth) app.sidebarWidth = null
+  })
+
   function onmouseleave(): void {
-    // A temporarily shown sidebar hides as soon as the mouse leaves it (unless typing is in progress).
-    if (s.sidebarHidden && s.peek && document.activeElement?.tagName !== 'INPUT') {
+    // A temporarily shown sidebar hides as soon as the mouse leaves it (unless typing or resizing is in progress).
+    if (s.sidebarHidden && s.peek && !resize && document.activeElement?.tagName !== 'INPUT') {
       cmd({ type: 'peek', on: false })
     }
   }
@@ -56,15 +97,57 @@
     <Downloads downloads={s.downloads} />
   {/if}
   <WorkspaceBar {s} />
+  <div
+    class="resize"
+    class:active={!!resize}
+    role="separator"
+    aria-orientation="vertical"
+    title={t('sidebar.resize')}
+    onpointerdown={down}
+    onpointermove={move}
+    onpointerup={up}
+    onpointercancel={up}
+    ondblclick={reset}
+  ></div>
 </aside>
 
 <style>
   .sidebar {
+    position: relative;
     width: var(--sidebar-width);
     flex: none;
     display: flex;
     flex-direction: column;
     padding: 4px 6px 8px 8px;
+  }
+
+  /* The right edge: in the sidebar's own padding (the page starts right after it). */
+  .resize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 6px;
+    cursor: ew-resize;
+    -webkit-app-region: no-drag;
+    z-index: 2;
+  }
+
+  .resize::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    right: 2px;
+    width: 2px;
+    border-radius: 1px;
+    background: transparent;
+    transition: background 0.15s;
+  }
+
+  .resize:hover::after,
+  .resize.active::after {
+    background: color-mix(in oklab, var(--ws) 70%, white);
   }
 
   .scroll {

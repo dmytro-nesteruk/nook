@@ -114,10 +114,18 @@ export const DNS_NAMES: Record<Exclude<DnsProvider, 'system'>, string> = {
   cloudflare: 'Cloudflare',
 }
 
+/** Sidebar width: by default and the limits of resizing it (px). */
+export const SIDEBAR_WIDTH = 260
+export const SIDEBAR_MIN = 200
+export const SIDEBAR_MAX = 480
+/** How long the sidebar slides in/out (ms); the UI and the main process animate in step. */
+export const SIDEBAR_SLIDE_MS = 180
+
 export interface PersistedState {
   version: 1
   activeWorkspaceId: string
   sidebarHidden: boolean
+  sidebarWidth: number
   workspaces: Workspace[]
   /** Sites where ad blocking is disabled (host without www.; also covers subdomains). */
   adblockAllowlist: string[]
@@ -134,6 +142,9 @@ export interface PersistedState {
 export interface UiState {
   activeWorkspaceId: string
   sidebarHidden: boolean
+  sidebarWidth: number
+  /** The system asks for less motion: the sidebar doesn't slide. */
+  reducedMotion: boolean
   /** The sidebar is temporarily shown even though it is hidden. */
   peek: boolean
   workspaces: Workspace[]
@@ -278,6 +289,8 @@ export type Command =
   | { type: 'permissionDecision'; id: string; allow: boolean; remember: boolean }
   | { type: 'toggleSidebar' }
   | { type: 'peek'; on: boolean }
+  /** Dragging the sidebar's edge; done: the drag is over (save). */
+  | { type: 'sidebarWidth'; width: number; done?: boolean }
   | { type: 'window'; action: 'minimize' | 'maximize' | 'close' }
   /** Find in page: new text (dir not set) or the next/previous match. */
   | { type: 'find'; text: string; dir?: 1 | -1 }

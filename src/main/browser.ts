@@ -3,7 +3,17 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
-import { BrowserWindow, Menu, WebContentsView, app, clipboard, dialog, session, shell } from 'electron'
+import {
+  BrowserWindow,
+  Menu,
+  WebContentsView,
+  app,
+  clipboard,
+  dialog,
+  session,
+  shell,
+  systemPreferences,
+} from 'electron'
 import type {
   BaseWindow,
   ContextMenuParams,
@@ -16,7 +26,16 @@ import type {
 
 import { type LangSetting, isLangSetting } from '../shared/i18n'
 import { formatKeys } from '../shared/keys'
-import { COLORS, DNS_PROVIDERS, PERMISSION_KEYS, permissionName } from '../shared/types'
+import {
+  COLORS,
+  DNS_PROVIDERS,
+  PERMISSION_KEYS,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  SIDEBAR_SLIDE_MS,
+  SIDEBAR_WIDTH,
+  permissionName,
+} from '../shared/types'
 import type {
   AddressMode,
   Command,
@@ -60,8 +79,6 @@ import * as store from './store'
 import { Updater } from './updater'
 import { isTabUrl, isWebUrl, searchUrl, toUrl } from './url'
 
-/** Sidebar width; must match the CSS in the UI. */
-const SIDEBAR_WIDTH = 260
 const IS_MAC = process.platform === 'darwin'
 /** Padding around the page (the page "floats" on the space's background color, like in Arc). */
 const GAP = 8
@@ -109,6 +126,18 @@ const originOf = (url: string): string | null => {
 }
 const isStr = (v: unknown): v is string => typeof v === 'string'
 
+/** The sidebar width within the limits (anything else: the default). */
+function clampSidebar(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return SIDEBAR_WIDTH
+  return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, v)))
+}
+
+/** The system asks for less motion (Windows: "Animation effects" off; macOS: "Reduce motion"). */
+const reducedMotion = (): boolean => systemPreferences.getAnimationSettings().prefersReducedMotion
+
+/** The same easing as the UI's CSS (ease-out cubic), so the page and the sidebar move together. */
+const easeOut = (p: number): number => 1 - (1 - p) ** 3
+
 function defaultState(language: LangSetting = 'system'): PersistedState {
   setLanguage(language)
   const id = uid()
@@ -116,6 +145,7 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
     version: 1,
     activeWorkspaceId: id,
     sidebarHidden: false,
+    sidebarWidth: SIDEBAR_WIDTH,
     workspaces: [
       {
         id,
@@ -239,6 +269,7 @@ function sanitize(raw: Json): PersistedState {
       ? raw.activeWorkspaceId
       : workspaces[0].id,
     sidebarHidden: !!raw.sidebarHidden,
+    sidebarWidth: clampSidebar(raw.sidebarWidth),
     workspaces,
     adblockAllowlist: Array.isArray(raw.adblockAllowlist) ? raw.adblockAllowlist.filter(isStr) : [],
     dns: DNS_PROVIDERS.includes(raw.dns) ? raw.dns : 'quad9',
@@ -258,6 +289,10 @@ export class Browser {
   private readonly views = new Map<string, ViewRecord>()
   private readonly closed: { wsId: string; url: string }[] = []
   private peek = false
+  /** Where the page starts (x) the last time it was laid out without a slide; -1: not yet. */
+  private sidebarX = -1
+  /** The sidebar sliding in/out: the page moves from x to x, layout() is called every frame. */
+  private slide: { from: number; to: number; start: number; timer: NodeJS.Timeout } | null = null
   /** macOS: Cmd+Q / the Dock's Quit, not the red button, which only hides the window. */
   private quitting = false
   private htmlFullscreen = false
@@ -432,8 +467,59 @@ export class Browser {
   private pageBounds(win: BrowserWindow): Rectangle {
     const [w, h] = win.getContentSize()
     if (this.htmlFullscreen) return { x: 0, y: 0, width: w, height: h }
-    const x = !this.state.sidebarHidden || this.peek ? SIDEBAR_WIDTH : GAP
-    return { x, y: GAP, width: Math.max(0, w - x - GAP), height: Math.max(0, h - 2 * GAP) }
+    let x = this.sidebarTarget()
+    let left = x
+    const slide = this.slide
+    if (slide) {
+      // While sliding, the page keeps the width it has with the sidebar hidden (the wider one) and only
+      // moves: the part past the window's right edge is cut off. Resizing a page every frame would
+      // make it re-lay out its content 10 times in a row.
+      const p = Math.min(1, (performance.now() - slide.start) / SIDEBAR_SLIDE_MS)
+      x = Math.round(slide.from + (slide.to - slide.from) * easeOut(p))
+      left = Math.min(slide.from, slide.to)
+    }
+    return { x, y: GAP, width: Math.max(0, w - left - GAP), height: Math.max(0, h - 2 * GAP) }
+  }
+
+  /** Where the page starts when the sidebar is where it should be (no slide). */
+  private sidebarTarget(): number {
+    return !this.state.sidebarHidden || this.peek ? this.state.sidebarWidth : GAP
+  }
+
+  /**
+   * The sidebar is shown/hidden: the page slides along with it (the UI slides the sidebar itself
+   * by CSS in the same time and easing).
+   */
+  private startSlide(to: number): void {
+    const from = this.slide ? this.pageX() : this.sidebarX
+    if (this.slide) clearInterval(this.slide.timer)
+    this.slide = null
+    if (from < 0 || from === to || this.htmlFullscreen || reducedMotion()) return
+    const timer = setInterval(() => {
+      if (this.slide && performance.now() - this.slide.start >= SIDEBAR_SLIDE_MS) {
+        clearInterval(this.slide.timer)
+        this.slide = null
+      }
+      this.layout()
+    }, 1000 / 60)
+    this.slide = { from, to, start: performance.now(), timer }
+  }
+
+  /** The page's current x (in the middle of a slide too). */
+  private pageX(): number {
+    return this.win && !this.win.isDestroyed() ? this.pageBounds(this.win).x : this.sidebarTarget()
+  }
+
+  /** Dragging the sidebar's edge: the page follows right away, without a slide. */
+  private setSidebarWidth(width: number, done: boolean): void {
+    const w = clampSidebar(width)
+    if (w === this.state.sidebarWidth && !done) return
+    this.state.sidebarWidth = w
+    if (this.slide) clearInterval(this.slide.timer)
+    this.slide = null
+    this.sidebarX = this.sidebarTarget()
+    this.layout()
+    this.changed(done)
   }
 
   /**
@@ -464,6 +550,12 @@ export class Browser {
     if (!win || win.isDestroyed()) return
     // macOS: the traffic lights live in the sidebar; without it they would sit on top of the page.
     if (IS_MAC) win.setWindowButtonVisibility(!this.state.sidebarHidden || this.peek)
+    // The sidebar was shown or hidden (the button, a hotkey, peeking): the page slides to its new place.
+    const target = this.sidebarTarget()
+    if (target !== this.sidebarX) {
+      this.startSlide(target)
+      this.sidebarX = target
+    }
     const ws = this.activeWs()
     cleanSplits(ws)
     const panes = this.visiblePanes(win)
@@ -499,8 +591,9 @@ export class Browser {
     }
     if (this.dropping) this.overlay?.place(this.pageBounds(win))
     // The UI draws the active pane's frame between pages: when the layout changes (window size,
-    // sidebar) it must receive the new rectangles.
-    const key = JSON.stringify([...panes])
+    // sidebar) it must receive the new rectangles. Only in a split view: a single page has no frame (and
+    // while the sidebar slides, that would be a state broadcast every frame for nothing).
+    const key = panes.size > 1 ? JSON.stringify([...panes]) : ''
     if (key !== this.panesKey) {
       this.panesKey = key
       this.changed(false)
@@ -726,6 +819,8 @@ export class Browser {
     const s: UiState = {
       activeWorkspaceId: this.state.activeWorkspaceId,
       sidebarHidden: this.state.sidebarHidden,
+      sidebarWidth: this.state.sidebarWidth,
+      reducedMotion: reducedMotion(),
       peek: this.peek,
       workspaces: this.state.workspaces,
       prompts: [...this.prompts.values()].map((p) => p.prompt),
@@ -868,6 +963,9 @@ export class Browser {
         return this.toggleSidebar()
       case 'peek':
         return this.setPeek(!!c.on)
+      case 'sidebarWidth':
+        if (typeof c.width === 'number') this.setSidebarWidth(c.width, !!c.done)
+        return
       case 'window':
         if (c.action === 'minimize') this.win.minimize()
         else if (c.action === 'maximize') {

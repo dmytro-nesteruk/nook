@@ -11,6 +11,8 @@ export const app = $state({
   focusRequest: null as AddressMode | null,
   /** request to start renaming a space */
   renameRequest: null as string | null,
+  /** the sidebar width while its edge is dragged (until the main process confirms it) */
+  sidebarWidth: null as number | null,
 })
 
 window.nook.on('state', (s) => {

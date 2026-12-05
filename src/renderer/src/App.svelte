@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SPLIT_MIN_SHARE } from '../../shared/types'
+  import { SIDEBAR_SLIDE_MS, SIDEBAR_WIDTH, SPLIT_MIN_SHARE } from '../../shared/types'
   import Sidebar from './components/Sidebar.svelte'
   import { t } from './lib/i18n.svelte'
   import { isMac } from './lib/platform'
@@ -8,6 +8,7 @@
   const s = $derived(app.s)
   const ws = $derived(s ? (s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]) : null)
   const sidebarVisible = $derived(!!s && (!s.sidebarHidden || s.peek))
+  const sidebarWidth = $derived(app.sidebarWidth ?? s?.sidebarWidth ?? SIDEBAR_WIDTH)
 
   // Split view dividers: in the gaps between panes (pages sit on top of the UI,
   // so only these gaps are reachable). While dragging, the main process re-lays out the panes live.
@@ -66,12 +67,23 @@
 </script>
 
 {#if s && ws}
-  <div class="root" style:--ws={ws.color}>
-    {#if sidebarVisible}
+  <div
+    class="root"
+    class:still={s.reducedMotion}
+    style:--ws={ws.color}
+    style:--sidebar-width="{sidebarWidth}px"
+    style:--slide="{SIDEBAR_SLIDE_MS}ms"
+  >
+    <!-- The sidebar slides out to the left when hidden (the main process moves the page along with it). -->
+    <div class="side" class:hidden={!sidebarVisible} inert={!sidebarVisible}>
       <Sidebar {s} {ws} />
-    {:else}
-      <!-- When the sidebar is hidden, hovering over the left edge shows it temporarily. -->
-      <div class="edge" role="presentation" onmouseenter={() => cmd({ type: 'peek', on: true })}></div>
+    </div>
+    {#if !sidebarVisible}
+      <!-- The page sits 8px from the window's left edge; hovering over that edge shows the sidebar
+           temporarily. Fixed at the edge, not next to the sliding sidebar: otherwise it would pass
+           under the mouse right after clicking "hide" and show the sidebar again. -->
+      <div class="edge"></div>
+      <div class="peek-zone" role="presentation" onmouseenter={() => cmd({ type: 'peek', on: true })}></div>
     {/if}
     <main class="main">
       <!-- Frame around the focused pane: slightly larger than the pane itself, so only the
@@ -127,9 +139,32 @@
     transition: background 0.3s;
   }
 
+  .side {
+    flex: none;
+    display: flex;
+    transition: margin-left var(--slide) cubic-bezier(0.33, 1, 0.68, 1); /* ease-out cubic, as in browser.ts */
+  }
+
+  .side.hidden {
+    margin-left: calc(-1 * var(--sidebar-width));
+  }
+
+  .still .side {
+    transition: none;
+  }
+
   .edge {
     width: 8px;
     flex: none;
+  }
+
+  .peek-zone {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 8px;
+    z-index: 1;
   }
 
   .main {
