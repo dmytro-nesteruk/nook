@@ -7,32 +7,9 @@ const BASE = '#121116'
 
 const colorsOf = (ws: Workspace): string[] => (ws.colors && ws.colors.length > 1 ? ws.colors : [ws.color])
 
-/** The noise tile's size (px). */
-const GRAIN_TILE = 160
-
-/**
- * Film grain: gray fractal noise, an SVG tile repeated over the background and laid on it in
- * `overlay` mode (GRAIN_BLEND): it lightens and darkens the background itself, in proportion to how
- * bright it is. So on the dark background the specks stay dark and the sidebar's text, even the
- * muted one, stays well above them. amount 0..1: how opaque the noise is.
- */
-function grainTile(amount: number): string {
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${GRAIN_TILE}" height="${GRAIN_TILE}">` +
-    `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/>` +
-    // Gray from the red channel, its contrast doubled around the middle; alpha: the amount.
-    `<feColorMatrix values="2 0 0 0 -0.5  2 0 0 0 -0.5  2 0 0 0 -0.5  0 0 0 0 ${amount.toFixed(3)}"/></filter>` +
-    `<rect width="100%" height="100%" filter="url(#n)"/></svg>`
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 0 / ${GRAIN_TILE}px ${GRAIN_TILE}px`
-}
-
-/** How background()'s layers blend: the grain over the colors (see grainTile); none without grain. */
-export const grainBlend = (ws: Workspace): string | undefined => (ws.grain ? 'overlay, normal' : undefined)
-
 /**
  * The window background: the color mixed into the dark base; with several colors, a diagonal
- * gradient. Glass: that much of it is see-through (the system blurs the desktop under it). Grain: a
- * layer of noise on top.
+ * gradient. Glass: that much of it is see-through (the system blurs the desktop under it).
  */
 export function background(ws: Workspace): string {
   const pct = Math.round((ws.tint ?? TINT_DEFAULT) * 100)
@@ -41,10 +18,38 @@ export function background(ws: Workspace): string {
     const tinted = `color-mix(in oklab, ${c} ${pct}%, ${BASE})`
     return opaque < 100 ? `color-mix(in oklab, ${tinted} ${opaque}%, transparent)` : tinted
   })
-  if (mixed.length === 1 && !ws.grain) return mixed[0]
-  // Under the grain layer a plain color goes as a one-color gradient (a color may only be the last layer, alone).
-  const fill = `linear-gradient(135deg, ${mixed.length === 1 ? `${mixed[0]}, ${mixed[0]}` : mixed.join(', ')})`
-  return ws.grain ? `${grainTile(ws.grain)}, ${fill}` : fill
+  return mixed.length === 1 ? mixed[0] : `linear-gradient(135deg, ${mixed.join(', ')})`
+}
+
+// ---------- Film grain ----------
+// A tile of random gray pixels, one per screen pixel, made once on a canvas. App.svelte lays it over
+// the background in `overlay` mode with the space's grain as its opacity: each pixel gets a bit
+// lighter or darker, in proportion to how bright the background is, so the specks stay fine and the
+// text stays well above them.
+
+/** The tile's size in screen pixels, and how far a pixel's gray strays from the middle (of 128). */
+const GRAIN_TILE = 256
+const GRAIN_SPREAD = 90
+
+let grainTile: { url: string; size: number } | null = null
+
+/** The grain tile: its image and its CSS size (so that one tile pixel is one screen pixel). */
+export function grain(): { url: string; size: number } {
+  const dpr = window.devicePixelRatio || 1
+  if (grainTile && grainTile.size === GRAIN_TILE / dpr) return grainTile
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = GRAIN_TILE
+  const ctx = canvas.getContext('2d')!
+  const img = ctx.createImageData(GRAIN_TILE, GRAIN_TILE)
+  for (let i = 0; i < img.data.length; i += 4) {
+    // The sum of two randoms: most pixels near the middle gray, few far from it, as on film.
+    const v = 128 + (Math.random() + Math.random() - 1) * GRAIN_SPREAD
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v
+    img.data[i + 3] = 255
+  }
+  ctx.putImageData(img, 0, 0)
+  grainTile = { url: `url(${canvas.toDataURL('image/png')})`, size: GRAIN_TILE / dpr }
+  return grainTile
 }
 
 /**

@@ -4,7 +4,7 @@
   import { t } from './lib/i18n.svelte'
   import { isMac } from './lib/platform'
   import { app, cmd } from './lib/state.svelte'
-  import { background, grainBlend } from './lib/theme'
+  import { background, grain } from './lib/theme'
 
   const s = $derived(app.s)
   const ws = $derived(s ? (s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]) : null)
@@ -73,10 +73,19 @@
     class:still={s.reducedMotion}
     style:--ws={ws.color}
     style:background={background(ws)}
-    style:background-blend-mode={grainBlend(ws)}
     style:--sidebar-width="{sidebarWidth}px"
     style:--slide="{SIDEBAR_SLIDE_MS}ms"
   >
+    {#if ws.grain}
+      {@const tile = grain()}
+      <!-- Film grain (lib/theme.ts): over the background, under everything else. -->
+      <div
+        class="grain"
+        style:opacity={ws.grain}
+        style:background-image={tile.url}
+        style:background-size="{tile.size}px {tile.size}px"
+      ></div>
+    {/if}
     <!-- The sidebar slides out to the left when hidden (the main process moves the page along with it). -->
     <div class="side" class:hidden={!sidebarVisible} inert={!sidebarVisible}>
       <Sidebar {s} {ws} />
@@ -140,6 +149,18 @@
     display: flex;
     /* The background itself: lib/theme.ts (the space's color or gradient), set inline. */
     transition: background 0.3s;
+    position: relative;
+    /* Its own stacking context: the grain (z-index -1) sits over the background, under the content. */
+    isolation: isolate;
+  }
+
+  .grain {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+    transition: opacity 0.3s;
   }
 
   .side {
