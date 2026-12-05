@@ -4,7 +4,7 @@
   import { t } from './lib/i18n.svelte'
   import { isMac } from './lib/platform'
   import { app, cmd } from './lib/state.svelte'
-  import { background, grain } from './lib/theme'
+  import { GRAIN_STRENGTH, background, grain } from './lib/theme'
 
   const s = $derived(app.s)
   const ws = $derived(s ? (s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]) : null)
@@ -81,7 +81,7 @@
       <!-- Film grain (lib/theme.ts): over the background, under everything else. -->
       <div
         class="grain"
-        style:opacity={ws.grain}
+        style:opacity={ws.grain * GRAIN_STRENGTH}
         style:background-image={tile.url}
         style:background-size="{tile.size}px {tile.size}px"
       ></div>

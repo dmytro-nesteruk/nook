@@ -29,7 +29,10 @@ export function background(ws: Workspace): string {
 
 /** The tile's size in screen pixels, and how far a pixel's gray strays from the middle (of 128). */
 const GRAIN_TILE = 256
-const GRAIN_SPREAD = 90
+const GRAIN_SPREAD = 70
+
+/** The grain layer's opacity at the slider's maximum: beyond it the noise drowns the color. */
+export const GRAIN_STRENGTH = 0.35
 
 let grainTile: { url: string; size: number } | null = null
 
