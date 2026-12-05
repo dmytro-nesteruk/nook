@@ -10,6 +10,7 @@ import type { ContextMenuParams, Input, MenuItemConstructorOptions, WebContents 
 import type { Command, MiniState } from '../shared/types'
 import { errorPageScript } from './errorpage'
 import { allowHttp, wasUpgraded } from './https'
+import { currentLang, tr } from './i18n'
 import { isWebUrl, toUrl } from './url'
 
 /** Висота смуги з адресою й кнопками. */
@@ -167,6 +168,7 @@ export class MiniWindow {
       canGoBack: wc.navigationHistory.canGoBack(),
       workspace: this.host.workspace(),
       focusSeq: this.focusSeq,
+      lang: currentLang(),
     }
     this.win.webContents.send('mini', state)
     this.win.setTitle(state.title || 'Nook')
@@ -287,26 +289,26 @@ export class MiniWindow {
     const items: MenuItemConstructorOptions[] = []
     if (p.linkURL && isWebUrl(p.linkURL)) {
       items.push(
-        { label: 'Відкрити в просторі', click: () => this.host.openLink(p.linkURL) },
-        { label: 'Копіювати посилання', click: () => clipboard.writeText(p.linkURL) },
+        { label: tr('mini.openInSpace'), click: () => this.host.openLink(p.linkURL) },
+        { label: tr('tab.copyLink'), click: () => clipboard.writeText(p.linkURL) },
         { type: 'separator' },
       )
     }
     if (p.isEditable) {
       items.push(
-        { label: 'Вирізати', role: 'cut', enabled: p.editFlags.canCut },
-        { label: 'Копіювати', role: 'copy', enabled: p.editFlags.canCopy },
-        { label: 'Вставити', role: 'paste', enabled: p.editFlags.canPaste },
-        { label: 'Виділити все', role: 'selectAll' },
+        { label: tr('edit.cut'), role: 'cut', enabled: p.editFlags.canCut },
+        { label: tr('edit.copy'), role: 'copy', enabled: p.editFlags.canCopy },
+        { label: tr('edit.paste'), role: 'paste', enabled: p.editFlags.canPaste },
+        { label: tr('edit.selectAll'), role: 'selectAll' },
       )
     } else if (p.selectionText.trim()) {
-      items.push({ label: 'Копіювати', role: 'copy' })
+      items.push({ label: tr('edit.copy'), role: 'copy' })
     } else {
       items.push(
-        { label: 'Назад', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
-        { label: 'Перезавантажити', click: () => wc.reload() },
+        { label: tr('nav.back'), enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+        { label: tr('nav.reload'), click: () => wc.reload() },
         { type: 'separator' },
-        { label: 'Перенести у простір', click: () => this.toSpace() },
+        { label: tr('mini.moveToSpace'), click: () => this.toSpace() },
       )
     }
     while (items.at(-1)?.type === 'separator') items.pop()

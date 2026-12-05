@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setLang } from './lib/i18n.svelte'
   import type { MiniState } from '../../shared/types'
   import Icon from './components/Icon.svelte'
 
@@ -12,6 +13,7 @@
 
   const cmd = window.nook.cmd
   window.nook.on('mini', (next) => {
+    setLang(next.lang)
     s = next
     if (!editing) text = next.url
     // Головний процес просить фокус в адресі (порожнє вікно, Ctrl+L).

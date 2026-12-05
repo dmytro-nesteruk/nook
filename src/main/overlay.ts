@@ -5,6 +5,7 @@
 import { join } from 'node:path'
 import { WebContentsView } from 'electron'
 import type { BaseWindow, Rectangle, WebContents } from 'electron'
+import { currentLang } from './i18n'
 import type { OverlayState } from '../shared/types'
 
 export class Overlay {
@@ -35,7 +36,7 @@ export class Overlay {
     wc.setWindowOpenHandler(() => ({ action: 'deny' }))
     wc.on('did-finish-load', () => {
       this.ready = true
-      wc.send('overlay', this.last)
+      wc.send('overlay', { ...this.last, lang: currentLang() })
     })
     if (process.env.ELECTRON_RENDERER_URL) void wc.loadURL(`${process.env.ELECTRON_RENDERER_URL}/overlay.html`)
     else void wc.loadFile(join(__dirname, '../renderer/overlay.html'))
@@ -52,7 +53,7 @@ export class Overlay {
   /** Надсилає стан сторінці шару (якщо вона ще вантажиться — надішле після). */
   send(state: OverlayState): void {
     this.last = state
-    if (this.ready) this.view.webContents.send('overlay', state)
+    if (this.ready) this.view.webContents.send('overlay', { ...state, lang: currentLang() })
   }
 
   show(bounds: Rectangle): void {

@@ -64,14 +64,14 @@ export class Extensions {
       session: ses,
       async createTab(details) {
         const created = host.createTab(ses, details.url, details.active !== false)
-        if (!created) throw new Error('Nook: не вдалося відкрити вкладку')
+        if (!created) throw new Error('Nook: failed to open a tab')
         return created
       },
       // Вікна розширень (наприклад, «відкріпити» Bitwarden) поки відкриваємо вкладкою.
       async createWindow(details) {
         const url = Array.isArray(details.url) ? details.url[0] : details.url
         const created = host.createTab(ses, url, true)
-        if (!created) throw new Error('Nook: не вдалося відкрити вікно')
+        if (!created) throw new Error('Nook: failed to open a window')
         return created[1]
       },
       // Сюди приходить і chrome.tabs.update({ active: true }) від розширення (це передаємо),
@@ -103,7 +103,7 @@ export class Extensions {
           : 'deny',
       }),
     })
-      .catch((err) => console.warn('Розширення: не вдалося завантажити', err))
+      .catch((err) => console.warn('Extensions: failed to load', err))
       .then(() => {
         this.loaded.add(ses)
         host.changed()
@@ -206,7 +206,7 @@ export class Extensions {
       if (ses === from || ses.extensions.getExtension(id)) continue
       // Файли вже на диску: installExtension лише завантажить їх у цю сесію.
       void installExtension(id, { session: ses, extensionsPath: this.path }).catch((err) =>
-        console.warn(`Розширення ${id}: не вдалося завантажити в простір`, err),
+        console.warn(`Extension ${id}: failed to load into a space`, err),
       )
     }
   }

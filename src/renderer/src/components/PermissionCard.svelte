@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { PERMISSION_LABELS } from '../../../shared/types'
+  import { permissionMessage } from '../../../shared/types'
+  import { t } from '../lib/i18n.svelte'
   import type { PermissionKey, PermissionPrompt } from '../../../shared/types'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
@@ -21,7 +22,7 @@
 
   const prompt = $derived(prompts[0])
   const host = $derived(prompt ? new URL(prompt.origin).host : '')
-  const what = $derived(prompt ? joinList(prompt.keys.map((k) => PERMISSION_LABELS[k])) : '')
+  const what = $derived(prompt ? joinList(prompt.keys.map((k) => t(permissionMessage(k)))) : '')
 
   /** «камеру», «камеру і мікрофон», «а, б і в» */
   function joinList(items: string[]): string {

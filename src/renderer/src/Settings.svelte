@@ -1,13 +1,17 @@
 <script lang="ts">
-  import { DNS_LABELS, type DnsProvider, type SettingsSection, type SettingsState } from '../../shared/types'
+  import { setLang, t } from './lib/i18n.svelte'
+  import { DNS_NAMES, DNS_PROVIDERS, type DnsProvider, type SettingsSection, type SettingsState } from '../../shared/types'
+  import { LANG_NAMES, type LangSetting } from '../../shared/i18n'
   import Icon from './components/Icon.svelte'
 
   let s = $state<SettingsState | null>(null)
   let section = $state<SettingsSection>('general')
   let lastOpen = 0
+  const LANG_CHOICES: LangSetting[] = ['system', 'en', 'uk']
 
   const cmd = window.nook.cmd
   window.nook.on('settings', (next) => {
+    setLang(next.lang)
     // Розділ перемикаємо лише при новому відкритті (шестірня → «Завантаження»),
     // а не при кожній зміні налаштувань.
     if (next.openSeq !== lastOpen) {
@@ -58,7 +62,26 @@
     <div class="drag"></div>
     {#if s}
       {#if section === 'general'}
-        <h2>Браузер за замовчуванням</h2>
+        <h2>{t('settings.language')}</h2>
+        <div class="options">
+          {#each LANG_CHOICES as choice (choice)}
+            <label class="option" class:checked={s.language === choice}>
+              <input
+                type="radio"
+                name="language"
+                checked={s.language === choice}
+                onchange={() => cmd({ type: 'setLanguage', language: choice })}
+              />
+              <span class="title">
+                {choice === 'system'
+                  ? t('settings.languageSystem', { name: LANG_NAMES[s.systemLang] })
+                  : LANG_NAMES[choice]}
+              </span>
+            </label>
+          {/each}
+        </div>
+
+        <h2 class="next">Браузер за замовчуванням</h2>
         <p class="lead">
           Тоді посилання з інших програм (месенджерів, пошти, документів) відкриватимуться в Nook — у міні-вікні,
           звідки сторінку можна одним кліком перенести в простір.
@@ -175,7 +198,7 @@
           тож провайдер і мережа не бачать, які сайти ви відкриваєте. Діє для всіх просторів.
         </p>
         <div class="options">
-          {#each Object.keys(DNS_LABELS) as DnsProvider[] as provider (provider)}
+          {#each DNS_PROVIDERS as provider (provider)}
             <label class="option" class:checked={s.dns === provider}>
               <input
                 type="radio"
@@ -184,7 +207,7 @@
                 onchange={() => cmd({ type: 'setDns', provider })}
               />
               <span>
-                <span class="title">{DNS_LABELS[provider]}</span>
+                <span class="title">{provider === 'system' ? t('dns.system') : DNS_NAMES[provider]}</span>
                 <span class="hint">{DNS_INFO[provider]}</span>
               </span>
             </label>

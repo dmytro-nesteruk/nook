@@ -1,6 +1,7 @@
 // Сторінка помилки. Electron при невдалому завантаженні показує порожню сторінку,
 // тож ми вставляємо в неї свій HTML через executeJavaScript. Адреса вкладки при цьому
 // лишається тією, що не відкрилася, тож Ctrl+R просто повторює спробу.
+import { tr } from './i18n'
 
 interface ErrorInfo {
   code: number
@@ -31,35 +32,29 @@ function httpVersion(url: string): string {
 /** Заголовок і пояснення за кодом помилки Chromium (net_error_list.h). */
 function describe(info: ErrorInfo, host: string): { title: string; text: string } {
   if (info.httpsFailed) {
-    return {
-      title: 'Сайт не підтримує захищене з’єднання',
-      text: `${host} не відкривається через HTTPS. Якщо продовжити через HTTP, усе, що ви тут переглядаєте чи вводите, можуть побачити або змінити по дорозі (наприклад, у публічній Wi-Fi мережі).`,
-    }
+    return { title: tr('err.httpsTitle'), text: tr('err.httpsText', { host }) }
   }
   const c = info.code
   if (c <= -200 && c > -300) {
-    return {
-      title: 'Небезпечне з’єднання',
-      text: `Сертифікат ${host} недійсний. Можливо, хтось перехоплює з’єднання, тому сторінку не відкрито.`,
-    }
+    return { title: tr('err.certTitle'), text: tr('err.certText', { host }) }
   }
   switch (c) {
     case -106:
-      return { title: 'Немає підключення до інтернету', text: 'Перевірте мережу і спробуйте ще раз.' }
+      return { title: tr('err.offlineTitle'), text: tr('err.offlineText') }
     case -105:
     case -137:
-      return { title: 'Сайт не знайдено', text: `Не вдалося знайти сервер ${host}. Перевірте адресу або підключення до мережі.` }
+      return { title: tr('err.notFoundTitle'), text: tr('err.notFoundText', { host }) }
     case -310:
-      return { title: 'Забагато переадресацій', text: `${host} постійно переадресовує сам на себе.` }
+      return { title: tr('err.redirectsTitle'), text: tr('err.redirectsText', { host }) }
     case -7:
     case -118:
     case -102:
     case -101:
     case -100:
     case -324:
-      return { title: 'Сайт не відповідає', text: `${host} не відповів або розірвав з’єднання.` }
+      return { title: tr('err.noResponseTitle'), text: tr('err.noResponseText', { host }) }
     default:
-      return { title: 'Не вдалося відкрити сторінку', text: `Під час завантаження ${host} сталася помилка.` }
+      return { title: tr('err.otherTitle'), text: tr('err.otherText', { host }) }
   }
 }
 
@@ -68,10 +63,10 @@ export function errorPageScript(info: ErrorInfo): string {
   const host = hostOf(info.url)
   const { title, text } = describe(info, host)
   const buttons = info.httpsFailed
-    ? `<a class="btn primary" href="${escapeHtml(info.url)}">Спробувати ще раз</a>
-       <a class="btn" href="${escapeHtml(httpVersion(info.url))}">Продовжити через HTTP</a>`
-    : `<a class="btn primary" href="${escapeHtml(info.url)}">Спробувати ще раз</a>
-       <a class="btn" id="back" href="#">Назад</a>`
+    ? `<a class="btn primary" href="${escapeHtml(info.url)}">${escapeHtml(tr('err.retry'))}</a>
+       <a class="btn" href="${escapeHtml(httpVersion(info.url))}">${escapeHtml(tr('err.continueHttp'))}</a>`
+    : `<a class="btn primary" href="${escapeHtml(info.url)}">${escapeHtml(tr('err.retry'))}</a>
+       <a class="btn" id="back" href="#">${escapeHtml(tr('err.back'))}</a>`
 
   const html = `<head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
     :root { color-scheme: light dark; font: 15px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }

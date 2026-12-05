@@ -1,5 +1,7 @@
 // Типи, спільні для головного процесу та інтерфейсу.
 
+import type { Lang, LangSetting, MessageKey } from './i18n'
+
 export interface Tab {
   id: string
   url: string
@@ -14,14 +16,10 @@ export interface Tab {
 /** Дозволи, про які ми питаємо користувача. */
 export type PermissionKey = 'camera' | 'microphone' | 'geolocation' | 'notifications' | 'clipboard-read' | 'midi'
 
-export const PERMISSION_LABELS: Record<PermissionKey, string> = {
-  camera: 'камеру',
-  microphone: 'мікрофон',
-  geolocation: 'ваше місцезнаходження',
-  notifications: 'надсилати сповіщення',
-  'clipboard-read': 'читати буфер обміну',
-  midi: 'MIDI-пристрої',
-}
+export const PERMISSION_KEYS: readonly PermissionKey[] = ['camera', 'microphone', 'geolocation', 'notifications', 'clipboard-read', 'midi']
+
+/** Translation key of a permission's name (perm.camera, …). */
+export const permissionMessage = (key: PermissionKey): MessageKey => `perm.${key}`
 
 /** Збережені рішення одного сайту. */
 export type SitePermissions = Partial<Record<PermissionKey, 'allow' | 'deny'>>
@@ -83,11 +81,13 @@ export interface WindowBounds {
 /** Те, що зберігається на диску між запусками. */
 export type DnsProvider = 'quad9' | 'mullvad' | 'cloudflare' | 'system'
 
-export const DNS_LABELS: Record<DnsProvider, string> = {
+export const DNS_PROVIDERS: readonly DnsProvider[] = ['quad9', 'mullvad', 'cloudflare', 'system']
+
+/** Provider names; 'system' has no brand and is translated (dns.system). */
+export const DNS_NAMES: Record<Exclude<DnsProvider, 'system'>, string> = {
   quad9: 'Quad9',
   mullvad: 'Mullvad',
   cloudflare: 'Cloudflare',
-  system: 'Системний (без шифрування)',
 }
 
 export interface PersistedState {
@@ -100,6 +100,8 @@ export interface PersistedState {
   /** Сервер для зашифрованого DNS (див. main/dns.ts). */
   dns: DnsProvider
   downloads: DownloadSettings
+  /** Interface language; 'system' follows Windows. */
+  language: LangSetting
   window?: WindowBounds
   windowMaximized?: boolean
 }
@@ -120,6 +122,8 @@ export interface UiState {
    * (розширень не встановлено або простір тимчасовий).
    */
   extensionsPartition: string | null
+  /** Resolved interface language. */
+  lang: Lang
   /** Картка «є нова версія» в бічній панелі; null — показувати нічого. */
   update: UpdateState | null
   runtime: {
@@ -196,6 +200,10 @@ export interface SettingsState {
   defaultBrowser: DefaultBrowserStatus
   extensions: ExtensionInfo[]
   update: UpdateState
+  language: LangSetting
+  lang: Lang
+  /** The language 'system' resolves to. */
+  systemLang: Lang
 }
 
 /** Завантаження файлу. Живе лише в пам'яті: історія завантажень на диск не пишеться. */
@@ -255,6 +263,7 @@ export type Command =
   | { type: 'openWebStore' }
   /** Відкрити «Програми за замовчуванням» у Параметрах Windows. */
   | { type: 'makeDefaultBrowser' }
+  | { type: 'setLanguage'; language: LangSetting }
   /** Перевірити оновлення зараз (налаштування). */
   | { type: 'updateCheck' }
   /** Завантажити знайдену версію й перезапуститися в неї (бічна панель, налаштування). */
@@ -285,6 +294,7 @@ export interface MiniState {
   workspace: { name: string; color: string }
   /** Збільшується, коли треба поставити фокус в адресу (вікно відкрили порожнім). */
   focusSeq: number
+  lang: Lang
 }
 
 /** Вкладка в палітрі команд (з усіх просторів). */
@@ -315,15 +325,18 @@ export type OverlayState =
   | { mode: 'palette'; tabs: PaletteTab[]; actions: PaletteAction[]; /** номер відкриття: скидає поле */ seq: number }
   | { mode: null }
 
+/** What the overlay page receives: the state plus the interface language. */
+export type OverlayMessage = OverlayState & { lang: Lang }
+
 export type AddressMode = 'new' | 'edit'
 
 export const COLORS = [
-  { name: 'Фіолетовий', value: '#7c5cff' },
-  { name: 'Червоний', value: '#ff5d6c' },
-  { name: 'Бірюзовий', value: '#22c3b3' },
-  { name: 'Бурштиновий', value: '#f5a524' },
-  { name: 'Блакитний', value: '#3aa8f0' },
-  { name: 'Рожевий', value: '#f0509a' },
-  { name: 'Зелений', value: '#7cc46a' },
-  { name: 'Сірий', value: '#9aa0aa' },
+  { key: 'color.violet', value: '#7c5cff' },
+  { key: 'color.red', value: '#ff5d6c' },
+  { key: 'color.teal', value: '#22c3b3' },
+  { key: 'color.amber', value: '#f5a524' },
+  { key: 'color.blue', value: '#3aa8f0' },
+  { key: 'color.pink', value: '#f0509a' },
+  { key: 'color.green', value: '#7cc46a' },
+  { key: 'color.gray', value: '#9aa0aa' },
 ] as const

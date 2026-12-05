@@ -3,6 +3,7 @@
 import { join } from 'node:path'
 import { BrowserWindow } from 'electron'
 import type { WebContents } from 'electron'
+import { tr } from './i18n'
 import type { SettingsSection, SettingsState } from '../shared/types'
 
 const BG = '#1b1a20'
@@ -47,7 +48,7 @@ export class SettingsWindow {
       minWidth: 600,
       minHeight: 400,
       show: false,
-      title: 'Налаштування Nook',
+      title: tr('settings.windowTitle'),
       backgroundColor: BG,
       // Без системної рамки, як головне вікно: кнопку закриття малює сама сторінка.
       // (Кнопки titleBarOverlay від Electron у дочірньому вікні закривали весь браузер.)

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { BrowserWindow, Menu, WebContentsView, app, clipboard, dialog, session, shell } from 'electron'
 import type { ContextMenuParams, MenuItem, MenuItemConstructorOptions, Rectangle, Session, WebContents } from 'electron'
-import { COLORS, DNS_LABELS, PERMISSION_LABELS } from '../shared/types'
+import { COLORS, DNS_PROVIDERS, PERMISSION_KEYS, permissionMessage } from '../shared/types'
 import type {
   AddressMode,
   Command,
@@ -39,6 +39,8 @@ import { MiniWindow } from './mini-window'
 import { defaultBrowserStatus, openDefaultAppsSettings } from './default-browser'
 import { Extensions } from './extensions'
 import { Updater } from './updater'
+import { currentLang, setLanguage, systemLang, tr } from './i18n'
+import { isLangSetting, type LangSetting } from '../shared/i18n'
 import { SPLIT_MAX, cleanSplits, paneRects, resizeSplit, splitOf, splitWith, unsplitTab } from './split'
 import { allowHttp, failNextRequest, HTTPS_TIMEOUT_MS, wasUpgraded } from './https'
 import { harden } from './privacy'
@@ -92,16 +94,18 @@ const originOf = (url: string): string | null => {
 }
 const isStr = (v: unknown): v is string => typeof v === 'string'
 
-function defaultState(): PersistedState {
+function defaultState(language: LangSetting = 'system'): PersistedState {
+  setLanguage(language)
   const id = uid()
   return {
     version: 1,
     activeWorkspaceId: id,
     sidebarHidden: false,
-    workspaces: [{ id, name: 'Особисте', color: COLORS[0].value, activeTabId: null, tabs: [], permissions: {}, splits: [] }],
+    workspaces: [{ id, name: tr('ws.defaultName'), color: COLORS[0].value, activeTabId: null, tabs: [], permissions: {}, splits: [] }],
     adblockAllowlist: [],
     dns: 'quad9',
     downloads: { ask: false, dir: null },
+    language,
   }
 }
 
@@ -122,7 +126,7 @@ function sanitizePermissions(raw: any): Record<string, SitePermissions> {
   for (const [origin, perms] of Object.entries(raw)) {
     if (permissionOrigin(origin) !== origin || !perms || typeof perms !== 'object') continue
     const site: SitePermissions = {}
-    for (const key of Object.keys(PERMISSION_LABELS) as PermissionKey[]) {
+    for (const key of PERMISSION_KEYS) {
       const value = (perms as any)[key]
       if (value === 'allow' || value === 'deny') site[key] = value
     }
@@ -133,13 +137,16 @@ function sanitizePermissions(raw: any): Record<string, SitePermissions> {
 
 /** Перевіряє дані з диска: пошкоджені або чужі поля відкидаються. */
 function sanitize(raw: any): PersistedState {
-  if (!raw || !Array.isArray(raw.workspaces)) return defaultState()
+  // The language first: default names below are in it.
+  const language: LangSetting = isLangSetting(raw?.language) ? raw.language : 'system'
+  setLanguage(language)
+  if (!raw || !Array.isArray(raw.workspaces)) return defaultState(language)
   const workspaces: Workspace[] = raw.workspaces
     // Тимчасові простори на диск не потрапляють; якщо раптом потрапили — відкидаємо.
     .filter((w: any) => w && isStr(w.id) && !w.temporary)
     .map((w: any) => ({
       id: w.id,
-      name: isStr(w.name) && w.name.trim() ? w.name : 'Простір',
+      name: isStr(w.name) && w.name.trim() ? w.name : tr('ws.fallbackName'),
       color: isStr(w.color) ? w.color : COLORS[0].value,
       activeTabId: isStr(w.activeTabId) ? w.activeTabId : null,
       permissions: sanitizePermissions(w.permissions),
@@ -157,7 +164,7 @@ function sanitize(raw: any): PersistedState {
             }))
         : [],
     }))
-  if (!workspaces.length) return defaultState()
+  if (!workspaces.length) return defaultState(language)
   raw.workspaces.forEach((rw: any) => {
     const w = workspaces.find((x) => x.id === rw?.id)
     if (!w) return
@@ -184,13 +191,14 @@ function sanitize(raw: any): PersistedState {
     sidebarHidden: !!raw.sidebarHidden,
     workspaces,
     adblockAllowlist: Array.isArray(raw.adblockAllowlist) ? raw.adblockAllowlist.filter(isStr) : [],
-    dns: Object.hasOwn(DNS_LABELS, raw.dns) ? raw.dns : 'quad9',
+    dns: DNS_PROVIDERS.includes(raw.dns) ? raw.dns : 'quad9',
     downloads: {
       ask: !!raw.downloads?.ask,
       dir: isStr(raw.downloads?.dir) && isAbsolute(raw.downloads.dir) ? raw.downloads.dir : null,
     },
     window: validBounds ? { x: b.x, y: b.y, width: b.width, height: b.height } : undefined,
     windowMaximized: !!raw.windowMaximized,
+    language,
   }
 }
 
@@ -480,46 +488,46 @@ export class Browser {
       actions.push({ id, label, run, hint, keywords })
     }
     if (tab) {
-      add('close-tab', 'Закрити вкладку', () => this.closeTab(tab.id), 'Ctrl+W')
-      add('pin-tab', tab.pinned ? 'Відкріпити вкладку' : 'Закріпити вкладку', () => this.togglePin(tab.id), 'Ctrl+D')
-      add('reload', 'Перезавантажити сторінку', () => this.reload(false), 'Ctrl+R', 'оновити reload')
-      add('find', 'Знайти на сторінці', () => this.openFind(), 'Ctrl+F', 'пошук find')
-      add('copy-url', 'Копіювати адресу сторінки', () => clipboard.writeText(tab.url), undefined, 'url посилання link')
-      add('zoom-reset', 'Скинути масштаб', () => this.zoom(0), 'Ctrl+0', 'zoom')
-      add('devtools', 'Інструменти розробника', () => this.devtools(), 'F12', 'devtools console консоль')
+      add('close-tab', tr('palette.closeTab'), () => this.closeTab(tab.id), 'Ctrl+W')
+      add('pin-tab', tab.pinned ? tr('palette.unpinTab') : tr('palette.pinTab'), () => this.togglePin(tab.id), 'Ctrl+D')
+      add('reload', tr('palette.reload'), () => this.reload(false), 'Ctrl+R', tr('palette.reload.kw'))
+      add('find', tr('palette.find'), () => this.openFind(), 'Ctrl+F', tr('palette.find.kw'))
+      add('copy-url', tr('palette.copyUrl'), () => clipboard.writeText(tab.url), undefined, tr('palette.copyUrl.kw'))
+      add('zoom-reset', tr('palette.zoomReset'), () => this.zoom(0), 'Ctrl+0', tr('palette.zoomReset.kw'))
+      add('devtools', tr('palette.devtools'), () => this.devtools(), 'F12', tr('palette.devtools.kw'))
       const split = splitOf(ws, tab.id)
       if (!tab.pinned && (split?.tabs.length ?? 1) < SPLIT_MAX) {
-        add('split-new', 'Нова вкладка поруч', () => this.newTabBeside(ws, tab), undefined, 'split розділення поруч view')
+        add('split-new', tr('palette.splitNew'), () => this.newTabBeside(ws, tab), undefined, tr('palette.split.kw'))
       }
       if (split) {
-        add('split-remove', 'Прибрати вкладку з розділення', () => {
+        add('split-remove', tr('palette.splitRemove'), () => {
           unsplitTab(ws, tab.id)
           this.layout()
           this.changed()
-        }, undefined, 'split розділення')
-        add('split-dissolve', 'Скасувати розділення', () => this.dissolveSplit(ws, split.id), undefined, 'split розділення')
+        }, undefined, tr('palette.split.kw'))
+        add('split-dissolve', tr('palette.splitDissolve'), () => this.dissolveSplit(ws, split.id), undefined, tr('palette.split.kw'))
       }
     }
-    add('reopen-tab', 'Відкрити закриту вкладку', () => this.reopenClosed(), 'Ctrl+Shift+T')
-    if (ws.tabs.some((t) => !t.pinned)) add('clear-tabs', 'Закрити всі незакріплені вкладки', () => this.clearTabs(), undefined, 'очистити clear')
+    add('reopen-tab', tr('palette.reopenTab'), () => this.reopenClosed(), 'Ctrl+Shift+T')
+    if (ws.tabs.some((t) => !t.pinned)) add('clear-tabs', tr('palette.clearTabs'), () => this.clearTabs(), undefined, tr('palette.clearTabs.kw'))
     add(
       'toggle-sidebar',
-      this.state.sidebarHidden ? 'Показати бічну панель' : 'Сховати бічну панель',
+      this.state.sidebarHidden ? tr('palette.showSidebar') : tr('palette.hideSidebar'),
       () => this.toggleSidebar(),
       'Ctrl+S',
-      'sidebar панель',
+      tr('palette.sidebar.kw'),
     )
-    add('settings', 'Налаштування', () => this.openSettings(), 'Ctrl+,', 'settings параметри')
-    add('settings-privacy', 'Налаштування: приватність і DNS', () => this.openSettings('privacy'), undefined, 'dns privacy')
-    add('settings-general', 'Налаштування: браузер за замовчуванням', () => this.openSettings('general'), undefined, 'default browser типовий')
-    add('settings-extensions', 'Налаштування: розширення', () => this.openSettings('extensions'), undefined, 'extensions додатки plugins')
-    add('settings-downloads', 'Налаштування: завантаження', () => this.openSettings('downloads'), undefined, 'downloads папка folder')
-    add('mini', 'Міні-вікно', () => this.openMini(), 'Ctrl+Alt+N', 'little mini popup вікно window')
-    add('new-workspace', 'Новий простір', () => this.addWorkspace(), undefined, 'workspace')
-    add('temp-workspace', 'Тимчасовий простір', () => this.addTempWorkspace(), 'Ctrl+Shift+N', 'приватний інкогніто private incognito')
+    add('settings', tr('palette.settings'), () => this.openSettings(), 'Ctrl+,', tr('palette.settings.kw'))
+    add('settings-privacy', tr('palette.settingsPrivacy'), () => this.openSettings('privacy'), undefined, tr('palette.settingsPrivacy.kw'))
+    add('settings-general', tr('palette.settingsGeneral'), () => this.openSettings('general'), undefined, tr('palette.settingsGeneral.kw'))
+    add('settings-extensions', tr('palette.settingsExtensions'), () => this.openSettings('extensions'), undefined, tr('palette.settingsExtensions.kw'))
+    add('settings-downloads', tr('palette.settingsDownloads'), () => this.openSettings('downloads'), undefined, tr('palette.settingsDownloads.kw'))
+    add('mini', tr('palette.mini'), () => this.openMini(), 'Ctrl+Alt+N', tr('palette.mini.kw'))
+    add('new-workspace', tr('palette.newSpace'), () => this.addWorkspace(), undefined, tr('palette.space.kw'))
+    add('temp-workspace', tr('palette.tempSpace'), () => this.addTempWorkspace(), 'Ctrl+Shift+N', tr('palette.tempSpace.kw'))
     this.state.workspaces.forEach((w, i) => {
       if (w.id === ws.id) return
-      add(`ws:${w.id}`, `Перейти до простору «${w.name}»`, () => this.switchWorkspace(w.id), i < 9 ? `Ctrl+${i + 1}` : undefined, 'workspace')
+      add(`ws:${w.id}`, tr('palette.goToSpace', { name: w.name }), () => this.switchWorkspace(w.id), i < 9 ? `Ctrl+${i + 1}` : undefined, tr('palette.space.kw'))
     })
     return actions
   }
@@ -583,6 +591,7 @@ export class Browser {
       workspaces: this.state.workspaces,
       prompts: [...this.prompts.values()].map((p) => p.prompt),
       downloads: this.downloads.list(),
+      lang: currentLang(),
       update: this.updater.card(),
       extensionsPartition: !ws.temporary && this.extensions.list().length ? partitionFor(ws) : null,
       runtime: {
@@ -1169,11 +1178,11 @@ export class Browser {
     if (!ext || !parent) return
     const { response } = await dialog.showMessageBox(parent, {
       type: 'warning',
-      buttons: ['Видалити', 'Скасувати'],
+      buttons: [tr('common.remove'), tr('common.cancel')],
       defaultId: 1,
       cancelId: 1,
-      message: `Видалити розширення «${ext.name}»?`,
-      detail: 'Його буде прибрано з усіх просторів разом із даними (входи, налаштування розширення).',
+      message: tr('ext.removeTitle', { name: ext.name }),
+      detail: tr('ext.removeDetail'),
     })
     if (response !== 0) return
     await this.extensions.uninstall(id)
@@ -1192,16 +1201,14 @@ export class Browser {
   private async confirmExtensionInstall(request: { name: string; allSites: boolean }): Promise<boolean> {
     if (!this.win) return false
     this.focus()
-    const access = request.allSites
-      ? 'Воно зможе читати й змінювати сторінки всіх сайтів, які ви відкриваєте.'
-      : 'Воно працюватиме лише на окремих сайтах.'
+    const access = request.allSites ? tr('ext.accessAll') : tr('ext.accessSome')
     const { response } = await dialog.showMessageBox(this.win, {
       type: 'question',
-      buttons: ['Встановити', 'Скасувати'],
+      buttons: [tr('common.install'), tr('common.cancel')],
       defaultId: 0,
       cancelId: 1,
-      message: `Встановити розширення «${request.name}»?`,
-      detail: `${access}\n\nРозширення з'явиться в усіх просторах, крім тимчасового. Дані розширення (входи, налаштування) у кожному просторі окремі.`,
+      message: tr('ext.installTitle', { name: request.name }),
+      detail: tr('ext.installDetail', { access }),
     })
     return response === 0
   }
@@ -1279,7 +1286,7 @@ export class Browser {
     if (existing) return this.switchWorkspace(existing.id)
     const ws: Workspace = {
       id: uid(),
-      name: 'Тимчасовий',
+      name: tr('ws.temporary'),
       color: TEMP_COLOR,
       activeTabId: null,
       tabs: [],
@@ -1297,7 +1304,7 @@ export class Browser {
     const n = this.state.workspaces.filter((w) => !w.temporary).length
     const ws: Workspace = {
       id: uid(),
-      name: `Простір ${n + 1}`,
+      name: tr('ws.numbered', { n: n + 1 }),
       color: COLORS[n % COLORS.length].value,
       activeTabId: null,
       tabs: [],
@@ -1338,11 +1345,11 @@ export class Browser {
     if (!ws.temporary) {
       const { response } = await dialog.showMessageBox(this.win, {
         type: 'warning',
-        buttons: ['Видалити', 'Скасувати'],
+        buttons: [tr('common.delete'), tr('common.cancel')],
         defaultId: 1,
         cancelId: 1,
-        message: `Видалити простір «${ws.name}»?`,
-        detail: 'Буде закрито всі його вкладки і видалено cookies та дані сайтів цього простору.',
+        message: tr('ws.deleteTitle', { name: ws.name }),
+        detail: tr('ws.deleteDetail'),
       })
       if (response !== 0) return
     }
@@ -1471,12 +1478,12 @@ export class Browser {
     const count = this.blocked.get(tab.id)?.size ?? 0
     const items: MenuItemConstructorOptions[] = [
       {
-        label: menuLabel(entry ? `Блокування на ${entry} вимкнене` : `Заблоковано на цій сторінці: ${count}`),
+        label: menuLabel(entry ? tr('shield.off', { site: entry }) : tr('shield.count', { count })),
         enabled: false,
       },
       entry
-        ? { label: 'Увімкнути блокування для цього сайту', click: () => this.toggleAdblock(entry) }
-        : { label: menuLabel(`Вимкнути блокування на ${site}`), click: () => this.toggleAdblock(site) },
+        ? { label: tr('shield.enable'), click: () => this.toggleAdblock(entry) }
+        : { label: menuLabel(tr('shield.disable', { site })), click: () => this.toggleAdblock(site) },
     ]
     // Збережені дозволи сайту в цьому просторі; клік скидає рішення (сайт знову спитає).
     const origin = permissionOrigin(tab.url)
@@ -1485,11 +1492,12 @@ export class Browser {
     if (origin && keys.length) {
       items.push(
         { type: 'separator' },
-        { label: 'Дозволи (клацніть, щоб скинути)', enabled: false },
+        { label: tr('shield.permissions'), enabled: false },
         ...keys.map((key) => {
-          const name = PERMISSION_LABELS[key]
+          const name = tr(permissionMessage(key))
+          const state = tr(saved?.[key] === 'allow' ? 'shield.allowed' : 'shield.denied')
           return {
-            label: `${name[0].toUpperCase()}${name.slice(1)}: ${saved?.[key] === 'allow' ? 'дозволено' : 'заборонено'}`,
+            label: tr('shield.permission', { name: `${name[0].toUpperCase()}${name.slice(1)}`, state }),
             click: () => this.resetPermission(ws, origin, key),
           }
         }),
@@ -1502,7 +1510,7 @@ export class Browser {
       items.push(
         { type: 'separator' },
         {
-          label: 'Дозволити сповіщення від цього сайту',
+          label: tr('shield.allowNotifications'),
           click: () => {
             ;(ws.permissions[origin] ??= {}).notifications = 'allow'
             this.changed()
@@ -1531,6 +1539,9 @@ export class Browser {
       defaultBrowser: this.defaultBrowser,
       extensions: this.extensions.info(),
       update: this.updater.get(),
+      language: this.state.language,
+      lang: currentLang(),
+      systemLang: systemLang(),
     }
   }
 
@@ -1551,6 +1562,16 @@ export class Browser {
     this.settingsWin.push()
   }
 
+  /** Switches the interface language everywhere: menus, sidebar, settings, mini windows. */
+  private setLanguage(language: LangSetting): void {
+    if (language === this.state.language) return
+    this.state.language = language
+    setLanguage(language)
+    Menu.setApplicationMenu(buildAppMenu(this))
+    this.pushMinis()
+    this.settingsChanged()
+  }
+
   private setDns(provider: DnsProvider): void {
     if (provider === this.state.dns) return
     this.state.dns = provider
@@ -1567,7 +1588,7 @@ export class Browser {
     const parent = this.settingsWin.window ?? this.win
     if (!parent) return
     const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
-      title: 'Папка для завантажень',
+      title: tr('downloads.folderTitle'),
       defaultPath: this.state.downloads.dir ?? app.getPath('downloads'),
       properties: ['openDirectory', 'createDirectory'],
     })
@@ -1585,7 +1606,8 @@ export class Browser {
       case 'updateInstall': return this.updater.install()
       case 'removeExtension': if (isStr(c.id)) void this.removeExtension(c.id); return
       case 'openWebStore': return this.openWebStore()
-      case 'setDns': if (Object.hasOwn(DNS_LABELS, c.provider)) this.setDns(c.provider); return
+      case 'setDns': if (DNS_PROVIDERS.includes(c.provider)) this.setDns(c.provider); return
+      case 'setLanguage': if (isLangSetting(c.language)) this.setLanguage(c.language); return
       case 'setDownloadsAsk': return this.setDownloads({ ask: !!c.ask })
       case 'chooseDownloadsDir': return void this.chooseDownloadsDir()
       case 'resetDownloadsDir': return this.setDownloads({ dir: null })
@@ -1627,48 +1649,48 @@ export class Browser {
     const splitItems: MenuItemConstructorOptions[] = split
       ? [
           {
-            label: 'Прибрати з розділення',
+            label: tr('tab.removeFromSplit'),
             click: () => {
               unsplitTab(ws, tab.id)
               this.layout()
               this.changed()
             },
           },
-          { label: 'Скасувати розділення', click: () => this.dissolveSplit(ws, split.id) },
+          { label: tr('tab.closeSplit'), click: () => this.dissolveSplit(ws, split.id) },
         ]
       : !tab.pinned && active && active !== tab && !active.pinned
         ? [
             {
-              label: 'Показати поруч з активною (Ctrl+клік)',
+              label: tr('tab.showBeside'),
               enabled: (activeSplit?.tabs.length ?? 1) < SPLIT_MAX,
               click: () => this.splitTab(tab.id),
             },
           ]
         : []
     this.popup([
-      { label: tab.pinned ? 'Відкріпити' : 'Закріпити', click: () => this.togglePin(tab.id) },
-      { label: 'Дублювати', click: () => this.openTab(ws, tab.url, { after: tab.id }) },
-      { label: 'Копіювати посилання', click: () => clipboard.writeText(tab.url) },
+      { label: tab.pinned ? tr('tab.unpin') : tr('tab.pin'), click: () => this.togglePin(tab.id) },
+      { label: tr('tab.duplicate'), click: () => this.openTab(ws, tab.url, { after: tab.id }) },
+      { label: tr('tab.copyLink'), click: () => clipboard.writeText(tab.url) },
       ...splitItems,
       others.length
         ? {
-            label: 'Перемістити в простір',
+            label: tr('tab.moveToSpace'),
             submenu: others.map((o) => ({ label: menuLabel(o.name), click: () => this.moveTabToWorkspace(tab.id, o.id) })),
           }
-        : { label: 'Перемістити в простір', enabled: false },
+        : { label: tr('tab.moveToSpace'), enabled: false },
       { type: 'separator' },
       ...(tab.pinned
         ? [
-            { label: 'Вивантажити', enabled: loaded, click: () => this.closeTab(tab.id) },
+            { label: tr('tab.unload'), enabled: loaded, click: () => this.closeTab(tab.id) },
             {
-              label: 'Видалити закріплену',
+              label: tr('tab.deletePinned'),
               click: () => {
                 this.togglePin(tab.id)
                 this.closeTab(tab.id)
               },
             },
           ]
-        : [{ label: 'Закрити', click: () => this.closeTab(tab.id) }]),
+        : [{ label: tr('tab.close'), click: () => this.closeTab(tab.id) }]),
     ])
   }
 
@@ -1677,7 +1699,7 @@ export class Browser {
     if (!ws) return
     this.popup([
       {
-        label: 'Перейменувати',
+        label: tr('ws.rename'),
         click: () => {
           this.switchWorkspace(id)
           this.win?.webContents.focus()
@@ -1686,9 +1708,9 @@ export class Browser {
         },
       },
       {
-        label: 'Колір',
+        label: tr('ws.color'),
         submenu: COLORS.map((c) => ({
-          label: c.name,
+          label: tr(c.key),
           type: 'radio' as const,
           checked: ws.color === c.value,
           click: () => {
@@ -1700,8 +1722,8 @@ export class Browser {
       },
       { type: 'separator' },
       ws.temporary
-        ? { label: 'Закрити тимчасовий простір', click: () => void this.deleteWorkspace(id) }
-        : { label: 'Видалити простір…', enabled: this.canDeleteWorkspace(ws), click: () => void this.deleteWorkspace(id) },
+        ? { label: tr('ws.closeTemporary'), click: () => void this.deleteWorkspace(id) }
+        : { label: tr('ws.delete'), enabled: this.canDeleteWorkspace(ws), click: () => void this.deleteWorkspace(id) },
     ])
   }
 
@@ -1712,34 +1734,34 @@ export class Browser {
     const items: (MenuItemConstructorOptions | MenuItem)[] = []
     if (p.linkURL && isWebUrl(p.linkURL)) {
       items.push(
-        { label: 'Відкрити у новій вкладці', click: () => this.openTab(ws, p.linkURL, { activate: false, after: tabId }) },
-        { label: 'Копіювати адресу посилання', click: () => clipboard.writeText(p.linkURL) },
-        { label: 'Зберегти посилання', click: () => wc.downloadURL(p.linkURL) },
+        { label: tr('page.openLinkNewTab'), click: () => this.openTab(ws, p.linkURL, { activate: false, after: tabId }) },
+        { label: tr('page.copyLinkAddress'), click: () => clipboard.writeText(p.linkURL) },
+        { label: tr('page.saveLink'), click: () => wc.downloadURL(p.linkURL) },
         { type: 'separator' },
       )
     }
     if (p.mediaType === 'image' && p.srcURL && isWebUrl(p.srcURL)) {
       items.push(
-        { label: 'Відкрити зображення у новій вкладці', click: () => this.openTab(ws, p.srcURL, { after: tabId }) },
-        { label: 'Копіювати зображення', click: () => wc.copyImageAt(p.x, p.y) },
-        { label: 'Зберегти зображення', click: () => wc.downloadURL(p.srcURL) },
+        { label: tr('page.openImageNewTab'), click: () => this.openTab(ws, p.srcURL, { after: tabId }) },
+        { label: tr('page.copyImage'), click: () => wc.copyImageAt(p.x, p.y) },
+        { label: tr('page.saveImage'), click: () => wc.downloadURL(p.srcURL) },
         { type: 'separator' },
       )
     }
     const selection = p.selectionText.trim()
     if (p.isEditable) {
       items.push(
-        { label: 'Вирізати', role: 'cut', enabled: p.editFlags.canCut },
-        { label: 'Копіювати', role: 'copy', enabled: p.editFlags.canCopy },
-        { label: 'Вставити', role: 'paste', enabled: p.editFlags.canPaste },
-        { label: 'Виділити все', role: 'selectAll' },
+        { label: tr('edit.cut'), role: 'cut', enabled: p.editFlags.canCut },
+        { label: tr('edit.copy'), role: 'copy', enabled: p.editFlags.canCopy },
+        { label: tr('edit.paste'), role: 'paste', enabled: p.editFlags.canPaste },
+        { label: tr('edit.selectAll'), role: 'selectAll' },
         { type: 'separator' },
       )
     } else if (selection) {
       const short = selection.length > 30 ? selection.slice(0, 30) + '…' : selection
       items.push(
-        { label: 'Копіювати', role: 'copy' },
-        { label: menuLabel(`Шукати «${short}»`), click: () => this.openTab(ws, searchUrl(selection.slice(0, 500)), { after: tabId }) },
+        { label: tr('edit.copy'), role: 'copy' },
+        { label: menuLabel(tr('page.search', { text: short })), click: () => this.openTab(ws, searchUrl(selection.slice(0, 500)), { after: tabId }) },
         { type: 'separator' },
       )
     }
@@ -1747,11 +1769,11 @@ export class Browser {
     const fromExtensions = this.extensions.menuItems(wc, p)
     if (fromExtensions.length) items.push(...fromExtensions, { type: 'separator' })
     items.push(
-      { label: 'Назад', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
-      { label: 'Вперед', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
-      { label: 'Перезавантажити', click: () => wc.reload() },
+      { label: tr('nav.back'), enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+      { label: tr('nav.forward'), enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
+      { label: tr('nav.reload'), click: () => wc.reload() },
       { type: 'separator' },
-      { label: 'Дослідити елемент', click: () => wc.inspectElement(p.x, p.y) },
+      { label: tr('page.inspect'), click: () => wc.inspectElement(p.x, p.y) },
     )
     this.popup(items)
   }

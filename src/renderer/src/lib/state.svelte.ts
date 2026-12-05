@@ -1,6 +1,7 @@
 // Реактивний стан інтерфейсу. Джерело правди — головний процес; тут лише його копія
 // і кілька суто інтерфейсних прапорців.
 import type { AddressMode, Command, UiState } from '../../../shared/types'
+import { setLang } from './i18n.svelte'
 
 export const app = $state({
   s: null as UiState | null,
@@ -13,6 +14,7 @@ export const app = $state({
 })
 
 window.nook.on('state', (s) => {
+  setLang(s.lang)
   app.s = s
 })
 window.nook.on('focus-address', (mode) => {

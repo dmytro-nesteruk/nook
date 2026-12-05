@@ -8,6 +8,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { app, shell } from 'electron'
 import type { DownloadItem, Session } from 'electron'
 import type { DownloadInfo, DownloadSettings } from '../shared/types'
+import { tr } from './i18n'
 
 /** Скільки завершених завантажень тримати в списку. */
 const KEEP = 20
@@ -68,7 +69,7 @@ export class Downloads {
     } else {
       // Шлях не задано — Electron сам покаже діалог із цими параметрами.
       const base = this.lastDir ?? this.settings().dir ?? app.getPath('downloads')
-      item.setSaveDialogOptions({ title: 'Зберегти файл', defaultPath: join(base, item.getFilename()) })
+      item.setSaveDialogOptions({ title: tr('downloads.saveTitle'), defaultPath: join(base, item.getFilename()) })
     }
 
     // Запис у списку з'являється, щойно відомий шлях: одразу, або після діалогу.

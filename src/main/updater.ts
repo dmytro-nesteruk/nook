@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import electronUpdater from 'electron-updater'
 import type { UpdateState } from '../shared/types'
+import { tr } from './i18n'
 
 const { autoUpdater } = electronUpdater
 
@@ -90,7 +91,7 @@ export class Updater {
 /** Повідомлення electron-updater бувають на кілька екранів (з відповіддю сервера). */
 function shortError(err: Error): string {
   const text = String(err?.message ?? err)
-  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|net::ERR_/i.test(text)) return 'Немає зв\'язку з GitHub'
-  if (/404/.test(text)) return 'На GitHub не знайдено випусків Nook'
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|net::ERR_/i.test(text)) return tr('update.offline')
+  if (/404/.test(text)) return tr('update.noReleases')
   return text.split('\n')[0].slice(0, 200)
 }

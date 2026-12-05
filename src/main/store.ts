@@ -27,7 +27,7 @@ function flush(): void {
     writeFileSync(tmp, JSON.stringify(pending))
     renameSync(tmp, file())
   } catch (err) {
-    console.error('Не вдалося зберегти стан:', err)
+    console.error('Failed to save the state:', err)
   }
   pending = null
 }

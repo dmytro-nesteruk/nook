@@ -26,7 +26,7 @@ async function download(): Promise<ElectronBlocker | null> {
     await writeFile(cacheFile(), fresh.serialize())
     return fresh
   } catch (err) {
-    console.warn('Не вдалося завантажити списки блокування:', err)
+    console.warn('Failed to load the block lists:', err)
     return null
   }
 }
