@@ -7,23 +7,27 @@ const BASE = '#121116'
 
 const colorsOf = (ws: Workspace): string[] => (ws.colors && ws.colors.length > 1 ? ws.colors : [ws.color])
 
-/** The noise tile's size (px) and how opaque its specks get at full grain. */
+/** The noise tile's size (px). */
 const GRAIN_TILE = 160
-const GRAIN_ALPHA = 0.5
 
 /**
- * Film grain: fractal noise as white specks over transparency, an SVG tile repeated over the background.
- * Only the noise's bright half shows (its alpha grows from the middle gray), so the specks stay crisp.
+ * Film grain: gray fractal noise, an SVG tile repeated over the background and laid on it in
+ * `overlay` mode (GRAIN_BLEND): it lightens and darkens the background itself, in proportion to how
+ * bright it is. So on the dark background the specks stay dark and the sidebar's text, even the
+ * muted one, stays well above them. amount 0..1: how opaque the noise is.
  */
 function grainTile(amount: number): string {
-  const a = amount * GRAIN_ALPHA
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${GRAIN_TILE}" height="${GRAIN_TILE}">` +
     `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/>` +
-    `<feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  ${(4 * a).toFixed(3)} 0 0 0 ${(-2 * a).toFixed(3)}"/></filter>` +
+    // Gray from the red channel, its contrast doubled around the middle; alpha: the amount.
+    `<feColorMatrix values="2 0 0 0 -0.5  2 0 0 0 -0.5  2 0 0 0 -0.5  0 0 0 0 ${amount.toFixed(3)}"/></filter>` +
     `<rect width="100%" height="100%" filter="url(#n)"/></svg>`
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 0 / ${GRAIN_TILE}px ${GRAIN_TILE}px`
 }
+
+/** How background()'s layers blend: the grain over the colors (see grainTile); none without grain. */
+export const grainBlend = (ws: Workspace): string | undefined => (ws.grain ? 'overlay, normal' : undefined)
 
 /**
  * The window background: the color mixed into the dark base; with several colors, a diagonal

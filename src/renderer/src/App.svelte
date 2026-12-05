@@ -4,7 +4,7 @@
   import { t } from './lib/i18n.svelte'
   import { isMac } from './lib/platform'
   import { app, cmd } from './lib/state.svelte'
-  import { background } from './lib/theme'
+  import { background, grainBlend } from './lib/theme'
 
   const s = $derived(app.s)
   const ws = $derived(s ? (s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]) : null)
@@ -73,6 +73,7 @@
     class:still={s.reducedMotion}
     style:--ws={ws.color}
     style:background={background(ws)}
+    style:background-blend-mode={grainBlend(ws)}
     style:--sidebar-width="{sidebarWidth}px"
     style:--slide="{SIDEBAR_SLIDE_MS}ms"
   >
