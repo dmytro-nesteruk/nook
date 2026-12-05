@@ -1,0 +1,81 @@
+# CI: every push to development and main, and every pull request into main.
+#
+# checks — lint, formatting and types (once, on Linux: they don't depend on the OS).
+# build  — Windows and macOS: the app is built and packed the way a release packs it
+#          (electron-builder --dir: the unpacked app, no installer, nothing is published), so a broken
+#          build or electron-builder config shows up here and not halfway through a release.
+name: CI
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Git hooks aren't needed in CI.
+  LEFTHOOK: 0
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        env:
+          # Linting and type checking don't run Electron: don't download it.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+
+  build:
+    strategy:
+      # One OS failing doesn't stop the other: both results are useful.
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: macos-latest
+            target: --mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and pack
+        # bash on Windows too: it stops at the first failed command (set -e).
+        shell: bash
+        run: |
+          pnpm build
+          pnpm exec electron-builder ${{ matrix.target }} --dir --publish never

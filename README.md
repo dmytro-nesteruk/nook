@@ -36,6 +36,16 @@ Nook isn't signed with an Apple Developer ID (only ad-hoc), so without this macO
 "is damaged". Updates don't need it: Nook downloads them itself (`src/main/mac-update.ts`).
 Settings → General → "Make Nook the default browser" asks macOS directly.
 
+### Branches and CI
+
+Work goes to `development`; `main` is what releases are made from. CI (`.github/workflows/ci.yml`) runs on
+every push to `development` and `main` and on pull requests into `main`: lint, formatting and types on
+Linux, and the app built and packed (`electron-builder --dir`, no installer) on Windows and macOS.
+
+To release, bring `main` up to `development` (a fast-forward: `git push origin development:main`) and run
+the Release workflow below. Its release commit lands on `main`, and the workflow merges it back into
+`development` by itself.
+
 ### Releasing a new version (self-update)
 
 An installed Nook checks GitHub releases every 6 hours and shows

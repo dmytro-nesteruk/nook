@@ -4,7 +4,8 @@
 #               to main, and a *draft* GitHub release with the changelog as its notes.
 # 2. build    — Windows and macOS in parallel: electron-builder builds the installers and uploads them,
 #               with latest.yml / latest-mac.yml, into that draft.
-# 3. publish  — the draft becomes a release. Installed copies of Nook never see drafts, so they never
+# 3. sync-development — the release commit is merged from main into development.
+# 4. publish  — the draft becomes a release. Installed copies of Nook never see drafts, so they never
 #               see a release with only some of its files; if a build fails, rerun the failed jobs.
 name: Release
 
@@ -107,6 +108,31 @@ jobs:
         run: |
           pnpm build
           pnpm exec electron-builder ${{ matrix.target }} --publish always
+
+  # The release commit (version, CHANGELOG.md) is on main only: merge it into development, so that
+  # development stays ahead of main and the next development → main is a fast-forward.
+  sync-development:
+    needs: version
+    if: needs.version.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Merge main into development
+        run: |
+          if ! git ls-remote --exit-code --heads origin development > /dev/null; then
+            echo "::notice::No development branch"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin development
+          git checkout -B development origin/development
+          git merge --no-edit origin/main
+          git push origin development
 
   publish:
     needs: [version, build]
