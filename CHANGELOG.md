@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/dmytro-nesteruk/nook/compare/v0.5.0...v0.6.0) (2026-12-05)
+
+### Features
+
+* **spaces:** move tabs between spaces of a profile without reload ([0213722](https://github.com/dmytro-nesteruk/nook/commit/021372278eb0d5222fa168b542a57cdbbe3accdb))
+* **spaces:** profiles shared by spaces ([86a92b2](https://github.com/dmytro-nesteruk/nook/commit/86a92b2951462909bd9c2ee99c64edd21323b810))
+
 ## [0.5.0](https://github.com/dmytro-nesteruk/nook/compare/v0.4.3...v0.5.0) (2026-12-05)
 
 ### Features
