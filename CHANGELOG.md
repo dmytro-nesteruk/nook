@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/dmytro-nesteruk/nook/compare/v0.4.3...v0.5.0) (2026-12-05)
+
+### Features
+
+* **spaces:** animate switching spaces ([213bc58](https://github.com/dmytro-nesteruk/nook/commit/213bc580387ad81d22ac141db6489e62a58ea7c9))
+* **spaces:** arc-like color picker with gradients ([d3c4090](https://github.com/dmytro-nesteruk/nook/commit/d3c40902b36cac8c18decfc3521c4069ac19c05e))
+* **spaces:** glass interface and mica ([5448ea7](https://github.com/dmytro-nesteruk/nook/commit/5448ea7184af8417416e4812a8c55667a4f92555))
+* **spaces:** line icons for spaces ([87d6ce9](https://github.com/dmytro-nesteruk/nook/commit/87d6ce949c88e4003ac91f3002b20daa3bf97e29))
+* **spaces:** transparency and grain for a space's background ([2d61708](https://github.com/dmytro-nesteruk/nook/commit/2d617086c5d6fc6887d5d119700006daab2f47f5))
+
+### Bug Fixes
+
+* **spaces:** fine, even film grain ([db81b0e](https://github.com/dmytro-nesteruk/nook/commit/db81b0e01e4aac391fc7fcf67e987ec2d134f055))
+* **spaces:** gentler grain at the slider's maximum ([8f923da](https://github.com/dmytro-nesteruk/nook/commit/8f923da451d5111577a8e3b9cc63845f00eaeb2f))
+* **spaces:** keep the grain off the sidebar's text ([9d4b7b3](https://github.com/dmytro-nesteruk/nook/commit/9d4b7b3f1aa310ef1f54bba5edd3f8f48237f3fd))
+
 ## [0.4.3](https://github.com/dmytro-nesteruk/nook/compare/v0.4.2...v0.4.3) (2026-12-05)
 
 ### Bug Fixes
