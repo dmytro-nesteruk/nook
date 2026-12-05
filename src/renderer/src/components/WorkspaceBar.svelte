@@ -1,0 +1,114 @@
+<script lang="ts">
+  import type { UiState } from '../../../shared/types'
+  import { firstGrapheme } from '../lib/format'
+  import { cmd } from '../lib/state.svelte'
+  import Icon from './Icon.svelte'
+
+  let { s }: { s: UiState } = $props()
+</script>
+
+<div class="footer">
+<button class="add settings" title="Налаштування (Ctrl+,)" onclick={() => cmd({ type: 'openSettings' })}>
+  <Icon name="settings" size={15} />
+</button>
+<div class="bar">
+  {#each s.workspaces as w, i (w.id)}
+    <button
+      class="ws"
+      class:active={w.id === s.activeWorkspaceId}
+      class:temp={w.temporary}
+      style:--c={w.color}
+      title={(w.temporary ? `${w.name}: дані зітруться при закритті` : w.name) + (i < 9 ? ` (Ctrl+${i + 1})` : '')}
+      onclick={() => cmd({ type: 'switchWorkspace', id: w.id })}
+      oncontextmenu={(e) => {
+        e.preventDefault()
+        cmd({ type: 'workspaceMenu', id: w.id })
+      }}
+    >
+      {#if w.temporary}<Icon name="ghost" size={14} />{:else}{firstGrapheme(w.name)}{/if}
+    </button>
+  {/each}
+  <button class="add" title="Новий простір" onclick={() => cmd({ type: 'addWorkspace' })}>
+    <Icon name="plus" size={14} />
+  </button>
+  {#if !s.workspaces.some((w) => w.temporary)}
+    <button
+      class="add"
+      title="Тимчасовий простір (Ctrl+Shift+N): нічого не зберігається"
+      onclick={() => cmd({ type: 'addWorkspace', temporary: true })}
+    >
+      <Icon name="ghost" size={14} />
+    </button>
+  {/if}
+</div>
+</div>
+
+<style>
+  /* Шестірня ліворуч, простори по центру; права колонка порожня, щоб центр не зсувався. */
+  .footer {
+    display: grid;
+    grid-template-columns: 26px 1fr 26px;
+    align-items: end;
+    gap: 4px;
+  }
+
+  .settings {
+    margin-bottom: 2px;
+    border-radius: 7px;
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 0 2px;
+  }
+
+  button {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--fg-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .ws {
+    background: color-mix(in oklab, var(--c) 30%, transparent);
+    color: var(--fg);
+    opacity: 0.65;
+  }
+
+  .ws:hover {
+    opacity: 1;
+  }
+
+  .ws.active {
+    opacity: 1;
+    background: var(--c);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+  }
+
+  /* Тимчасовий: пунктирне кільце замість суцільного кольору. */
+  .ws.temp {
+    background: none;
+    outline: 1.5px dashed var(--c);
+    outline-offset: -1.5px;
+  }
+
+  .ws.temp.active {
+    background: color-mix(in oklab, var(--c) 35%, transparent);
+    box-shadow: none;
+    outline-color: rgba(255, 255, 255, 0.85);
+  }
+
+  .add:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+</style>

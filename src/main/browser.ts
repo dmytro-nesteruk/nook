@@ -1,0 +1,1758 @@
+// Ядро браузера: вікно, простори, вкладки (кожна вкладка — окремий WebContentsView).
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
+import { BrowserWindow, Menu, WebContentsView, app, clipboard, dialog, session, shell } from 'electron'
+import type { ContextMenuParams, MenuItem, MenuItemConstructorOptions, Rectangle, Session, WebContents } from 'electron'
+import { COLORS, DNS_LABELS, PERMISSION_LABELS } from '../shared/types'
+import type {
+  AddressMode,
+  Command,
+  DefaultBrowserStatus,
+  DnsProvider,
+  DownloadSettings,
+  PaletteAction,
+  PaletteTab,
+  PermissionKey,
+  PermissionPrompt,
+  PersistedState,
+  SettingsSection,
+  SettingsState,
+  SitePermissions,
+  Split,
+  Tab,
+  UiState,
+  Workspace,
+} from '../shared/types'
+import { allowlistEntry, onBlocked, setAllowlist } from './adblock'
+import { applyDns } from './dns'
+import { buildAppMenu } from './menus'
+import { fetchFavicon } from './favicon'
+import { decide, isAlwaysAllowed, keysFor, originOf as permissionOrigin } from './permissions'
+import { errorPageScript } from './errorpage'
+import { Downloads } from './downloads'
+import { Finder } from './find'
+import { Overlay } from './overlay'
+import { Palette } from './palette'
+import { SettingsWindow } from './settings-window'
+import { MiniWindow } from './mini-window'
+import { defaultBrowserStatus, openDefaultAppsSettings } from './default-browser'
+import { Extensions } from './extensions'
+import { Updater } from './updater'
+import { SPLIT_MAX, cleanSplits, paneRects, resizeSplit, splitOf, splitWith, unsplitTab } from './split'
+import { allowHttp, failNextRequest, HTTPS_TIMEOUT_MS, wasUpgraded } from './https'
+import { harden } from './privacy'
+import * as store from './store'
+import { isTabUrl, isWebUrl, searchUrl, toUrl } from './url'
+
+/** Ширина бічної панелі; має збігатися з CSS в інтерфейсі. */
+const SIDEBAR_WIDTH = 260
+/** Відступ навколо сторінки (сторінка «плаває» на тлі кольору простору, як в Arc). */
+const GAP = 8
+const RADIUS = 10
+const CLOSED_LIMIT = 25
+/** Як часто оновлювати лічильник заблокованого в інтерфейсі. */
+const BLOCKED_FLUSH_MS = 500
+/** Межа унікальних адрес на сторінку (захист від сайтів, що генерують нескінченні URL). */
+const BLOCKED_MAX = 9999
+
+interface ViewRecord {
+  view: WebContentsView
+  /** Сторінка вкладки. Окремо від view: після знищення view.webContents уже undefined. */
+  wc: WebContents
+  loading: boolean
+  /**
+   * Хост, для якого зараз показано сторінку «сайт не підтримує HTTPS». Лише перехід саме
+   * на нього по http:// (кнопка «Продовжити через HTTP») дозволяє HTTP для цього хоста.
+   */
+  httpFallbackHost?: string
+  /** Таймер очікування відповіді на підмінену https-адресу (див. HTTPS_TIMEOUT_MS). */
+  httpsTimer?: NodeJS.Timeout
+  /** Адреса, на якій спрацював таймер: її помилку показуємо як «HTTPS не відповідає». */
+  httpsTimedOut?: string
+}
+
+const uid = (): string => randomUUID()
+/** Окрема постійна сесія для кожного простору: свої cookies, кеш і сховища. */
+/**
+ * Розділ сесії простору. Префікс persist: означає «на диску»; без нього Chromium тримає
+ * cookies, кеш і сховища сайтів лише в пам'яті (так працює тимчасовий простір).
+ */
+const partitionFor = (ws: Workspace): string => (ws.temporary ? `ws-${ws.id}` : `persist:ws-${ws.id}`)
+
+const TEMP_COLOR = '#8b8d98'
+/** На Windows «&» у пункті меню означає гарячу літеру; подвоюємо його в чужому тексті. */
+const menuLabel = (s: string): string => s.replace(/&/g, '&&')
+const originOf = (url: string): string | null => {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
+const isStr = (v: unknown): v is string => typeof v === 'string'
+
+function defaultState(): PersistedState {
+  const id = uid()
+  return {
+    version: 1,
+    activeWorkspaceId: id,
+    sidebarHidden: false,
+    workspaces: [{ id, name: 'Особисте', color: COLORS[0].value, activeTabId: null, tabs: [], permissions: {}, splits: [] }],
+    adblockAllowlist: [],
+    dns: 'quad9',
+    downloads: { ask: false, dir: null },
+  }
+}
+
+/** Ключ сайту для винятків: хост без www. */
+const siteOf = (url: string): string | null => {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.hostname.replace(/^www\./, '') : null
+  } catch {
+    return null
+  }
+}
+
+/** Збережені дозволи з диска: лише відомі ключі, лише 'allow'/'deny', лише справжні origin. */
+function sanitizePermissions(raw: any): Record<string, SitePermissions> {
+  const out: Record<string, SitePermissions> = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const [origin, perms] of Object.entries(raw)) {
+    if (permissionOrigin(origin) !== origin || !perms || typeof perms !== 'object') continue
+    const site: SitePermissions = {}
+    for (const key of Object.keys(PERMISSION_LABELS) as PermissionKey[]) {
+      const value = (perms as any)[key]
+      if (value === 'allow' || value === 'deny') site[key] = value
+    }
+    if (Object.keys(site).length) out[origin] = site
+  }
+  return out
+}
+
+/** Перевіряє дані з диска: пошкоджені або чужі поля відкидаються. */
+function sanitize(raw: any): PersistedState {
+  if (!raw || !Array.isArray(raw.workspaces)) return defaultState()
+  const workspaces: Workspace[] = raw.workspaces
+    // Тимчасові простори на диск не потрапляють; якщо раптом потрапили — відкидаємо.
+    .filter((w: any) => w && isStr(w.id) && !w.temporary)
+    .map((w: any) => ({
+      id: w.id,
+      name: isStr(w.name) && w.name.trim() ? w.name : 'Простір',
+      color: isStr(w.color) ? w.color : COLORS[0].value,
+      activeTabId: isStr(w.activeTabId) ? w.activeTabId : null,
+      permissions: sanitizePermissions(w.permissions),
+      splits: [],
+      tabs: Array.isArray(w.tabs)
+        ? w.tabs
+            .filter((t: any) => t && isStr(t.id) && isStr(t.url))
+            .map((t: any): Tab => ({
+              id: t.id,
+              url: t.url,
+              title: isStr(t.title) ? t.title : '',
+              favicon: isStr(t.favicon) ? t.favicon : null,
+              pinned: !!t.pinned,
+              pinnedUrl: t.pinned ? (isStr(t.pinnedUrl) ? t.pinnedUrl : t.url) : undefined,
+            }))
+        : [],
+    }))
+  if (!workspaces.length) return defaultState()
+  raw.workspaces.forEach((rw: any) => {
+    const w = workspaces.find((x) => x.id === rw?.id)
+    if (!w) return
+    w.splits = Array.isArray(rw.splits)
+      ? rw.splits
+          .filter((s: any) => s && isStr(s.id) && Array.isArray(s.tabs) && s.tabs.every(isStr))
+          .map((s: any): Split => {
+            const sizes = Array.isArray(s.sizes) ? s.sizes : []
+            const valid = sizes.length === s.tabs.length && sizes.every((x: unknown) => typeof x === 'number' && x > 0)
+            const sum = valid ? sizes.reduce((a: number, x: number) => a + x, 0) : 0
+            return { id: s.id, tabs: s.tabs, sizes: valid ? sizes.map((x: number) => x / sum) : s.tabs.map(() => 1 / s.tabs.length) }
+          })
+      : []
+  })
+  for (const w of workspaces) {
+    if (!w.tabs.some((t) => t.id === w.activeTabId)) w.activeTabId = null
+    cleanSplits(w)
+  }
+  const b = raw.window
+  const validBounds = b && [b.x, b.y, b.width, b.height].every((n) => Number.isFinite(n))
+  return {
+    version: 1,
+    activeWorkspaceId: workspaces.some((w) => w.id === raw.activeWorkspaceId) ? raw.activeWorkspaceId : workspaces[0].id,
+    sidebarHidden: !!raw.sidebarHidden,
+    workspaces,
+    adblockAllowlist: Array.isArray(raw.adblockAllowlist) ? raw.adblockAllowlist.filter(isStr) : [],
+    dns: Object.hasOwn(DNS_LABELS, raw.dns) ? raw.dns : 'quad9',
+    downloads: {
+      ask: !!raw.downloads?.ask,
+      dir: isStr(raw.downloads?.dir) && isAbsolute(raw.downloads.dir) ? raw.downloads.dir : null,
+    },
+    window: validBounds ? { x: b.x, y: b.y, width: b.width, height: b.height } : undefined,
+    windowMaximized: !!raw.windowMaximized,
+  }
+}
+
+export class Browser {
+  private win: BrowserWindow | null = null
+  private readonly state: PersistedState = sanitize(store.load())
+  private readonly views = new Map<string, ViewRecord>()
+  private readonly closed: { wsId: string; url: string }[] = []
+  private peek = false
+  private htmlFullscreen = false
+  private broadcastQueued = false
+  /** webContents.id → tabId: блокувальник знає лише номер сторінки Chromium, не нашу вкладку. */
+  private readonly tabByContents = new Map<number, string>()
+  /** tabId → унікальні адреси, заблоковані на поточній сторінці вкладки. */
+  private readonly blocked = new Map<string, Set<string>>()
+  private blockedFlush: NodeJS.Timeout | undefined
+  /**
+   * Запити дозволів, що чекають на відповідь. Chromium чекає, доки ми не викличемо callback;
+   * однаковий повторний запит сайту додає свій callback до вже наявного.
+   */
+  private readonly prompts = new Map<
+    string,
+    { prompt: PermissionPrompt; wsId: string; callbacks: ((granted: boolean) => void)[] }
+  >()
+  private readonly permissionSessions = new WeakSet<Session>()
+  /** Верхній шар над сторінкою і пошук у ньому (створюються разом з вікном). */
+  private overlay: Overlay | null = null
+  private finder: Finder | null = null
+  private palette: Palette | null = null
+  private readonly settingsWin = new SettingsWindow(
+    () => this.win,
+    () => this.settingsState(),
+    () => void this.refreshDefaultBrowser(),
+  )
+  /** Остання відповідь «чи Nook — браузер за замовчуванням» (перевірка асинхронна). */
+  private defaultBrowser: DefaultBrowserStatus = 'unavailable'
+  /** Розширення Chrome у постійних просторах. */
+  private readonly extensions = new Extensions({
+    createTab: (ses, url, active) => this.extensionTab(ses, url, active),
+    selectTab: (wc) => {
+      const tabId = this.tabByContents.get(wc.id)
+      if (tabId) this.activateTab(tabId)
+    },
+    removeTab: (wc) => {
+      const tabId = this.tabByContents.get(wc.id)
+      if (tabId) this.closeTab(tabId)
+    },
+    confirmInstall: (request) => this.confirmExtensionInstall(request),
+    changed: () => {
+      this.changed(false)
+      this.settingsWin.push()
+    },
+  })
+  /** Останні прямокутники панелей, надіслані інтерфейсу (див. layout). */
+  private panesKey = ''
+  /** Вкладка, про яку розширення знають як про активну (див. layout). */
+  private extensionsActive: WebContents | null = null
+  /** Відкриті міні-вікна (посилання ззовні, Ctrl+Alt+N). */
+  private readonly minis = new Set<MiniWindow>()
+  /** Завантаження всіх просторів (список лише в пам'яті). */
+  private readonly downloads = new Downloads(
+    () => this.changed(false),
+    () => this.state.downloads,
+  )
+
+  /** Самооновлення: картка в бічній панелі й розділ «Загальні» в налаштуваннях. */
+  private readonly updater = new Updater(() => {
+    this.changed(false)
+    this.settingsWin.push()
+  })
+
+  async start(): Promise<void> {
+    this.updater.start()
+    applyDns(this.state.dns)
+    setAllowlist(this.state.adblockAllowlist)
+    onBlocked((contentsId, url) => this.countBlocked(contentsId, url))
+    this.createWindow()
+    Menu.setApplicationMenu(buildAppMenu(this))
+    // Розширення мають бути в сесіях до першої сторінки, інакше на ній не буде їхніх скриптів.
+    // Вікно (бічна панель) тим часом уже малюється.
+    await Promise.all(
+      this.state.workspaces
+        .filter((w) => !w.temporary)
+        .map((w) => {
+          const ses = session.fromPartition(partitionFor(w))
+          this.prepareSession(w, ses)
+          return this.extensions.attach(ses)
+        }),
+    )
+    const ws = this.activeWs()
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    if (tab) this.ensureView(ws, tab)
+    this.layout()
+  }
+
+  focus(): void {
+    if (!this.win) return
+    if (this.win.isMinimized()) this.win.restore()
+    this.win.focus()
+  }
+
+  // ---------- Вікно ----------
+
+  private createWindow(): void {
+    const b = this.state.window
+    const win = new BrowserWindow({
+      x: b?.x,
+      y: b?.y,
+      width: b?.width ?? 1400,
+      height: b?.height ?? 900,
+      minWidth: 720,
+      minHeight: 420,
+      show: false,
+      title: 'Nook',
+      titleBarStyle: 'hidden',
+      backgroundColor: '#121116',
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: false,
+      },
+    })
+    this.win = win
+    this.overlay = new Overlay(win)
+    this.finder = new Finder(this.overlay)
+    this.palette = new Palette(this.overlay, () => this.focusPage())
+    if (this.state.windowMaximized) win.maximize()
+
+    const ui = win.webContents
+    ui.on('will-navigate', (e) => e.preventDefault())
+    ui.setWindowOpenHandler(() => ({ action: 'deny' }))
+    if (process.env.ELECTRON_RENDERER_URL) void ui.loadURL(process.env.ELECTRON_RENDERER_URL)
+    else void ui.loadFile(join(__dirname, '../renderer/index.html'))
+
+    win.once('ready-to-show', () => win.show())
+    win.on('resize', () => this.layout())
+    win.on('maximize', () => this.changed(false))
+    win.on('unmaximize', () => this.changed(false))
+    win.on('close', () => {
+      this.state.window = win.getNormalBounds()
+      this.state.windowMaximized = win.isMaximized()
+      store.saveNow(this.persisted())
+    })
+    win.on('closed', () => {
+      this.win = null
+      this.overlay = null
+      this.finder = null
+      this.palette = null
+      this.views.clear()
+      // Міні-вікна без головного не мають куди переносити сторінки: закриваємо й їх.
+      for (const mini of [...this.minis]) mini.close()
+    })
+  }
+
+  /** Прямокутник, який займає сторінка активної вкладки. */
+  private pageBounds(win: BrowserWindow): Rectangle {
+    const [w, h] = win.getContentSize()
+    if (this.htmlFullscreen) return { x: 0, y: 0, width: w, height: h }
+    const x = !this.state.sidebarHidden || this.peek ? SIDEBAR_WIDTH : GAP
+    return { x, y: GAP, width: Math.max(0, w - x - GAP), height: Math.max(0, h - 2 * GAP) }
+  }
+
+  /**
+   * Що видно в області сторінки: tabId → прямокутник. Одна активна вкладка або, якщо вона
+   * в розділенні, усі його панелі поруч (у повноекранному режимі сайту — лише активна).
+   */
+  private visiblePanes(win: BrowserWindow): Map<string, Rectangle> {
+    const ws = this.activeWs()
+    const bounds = this.pageBounds(win)
+    const panes = new Map<string, Rectangle>()
+    const id = ws.activeTabId
+    if (!id) return panes
+    const split = this.htmlFullscreen ? undefined : splitOf(ws, id)
+    if (!split) panes.set(id, bounds)
+    else paneRects(bounds, split, GAP).forEach((rect, i) => panes.set(split.tabs[i], rect))
+    return panes
+  }
+
+  /** Прямокутник активної вкладки (у розділенні — її панелі). */
+  private activeBounds(win: BrowserWindow): Rectangle {
+    const id = this.activeWs().activeTabId
+    return (id && this.visiblePanes(win).get(id)) || this.pageBounds(win)
+  }
+
+  /** Розміщує активну вкладку (або панелі розділення) праворуч від панелі; решту ховає. */
+  private layout(): void {
+    const win = this.win
+    if (!win || win.isDestroyed()) return
+    const ws = this.activeWs()
+    cleanSplits(ws)
+    const panes = this.visiblePanes(win)
+    // Панелі розділення, які ще не завантажувалися, завантажуємо зараз.
+    for (const id of panes.keys()) {
+      const tab = ws.tabs.find((t) => t.id === id)
+      if (tab && !this.views.has(id)) this.ensureView(ws, tab)
+    }
+    for (const [id, rec] of this.views) {
+      const rect = panes.get(id)
+      rec.view.setVisible(!!rect)
+      if (rect) {
+        rec.view.setBounds(rect)
+        rec.view.setBorderRadius(this.htmlFullscreen ? 0 : RADIUS)
+      }
+      if (id === ws.activeTabId) {
+        // chrome.tabs.onActivated: розширення (кнопки, спливні вікна) працюють з активною вкладкою.
+        if (this.extensionsActive !== rec.view.webContents) {
+          this.extensionsActive = rec.view.webContents
+          this.extensions.selectTab(rec.view.webContents)
+        }
+      }
+    }
+    // Пошук належить конкретній сторінці: інша вкладка чи повний екран його закривають.
+    const finder = this.finder
+    if (finder?.open) {
+      if (this.htmlFullscreen || finder.contents !== this.activeContents()) finder.close(false)
+      else finder.place(this.activeBounds(win))
+    }
+    if (this.palette?.open) {
+      if (this.htmlFullscreen) this.palette.close(false)
+      else this.palette.place(this.pageBounds(win))
+    }
+    // Інтерфейс малює рамку активної панелі між сторінками: при зміні розкладки (розмір вікна,
+    // панель) він має отримати нові прямокутники.
+    const key = JSON.stringify([...panes])
+    if (key !== this.panesKey) {
+      this.panesKey = key
+      this.changed(false)
+    }
+  }
+
+  /** Фокус на активну сторінку, а якщо вкладки немає — на інтерфейс. */
+  private focusPage(): void {
+    const wc = this.activeContents()
+    if (wc) wc.focus()
+    else this.win?.webContents.focus()
+  }
+
+  /** Ctrl+F: відкриває пошук на активній сторінці. */
+  openFind(): void {
+    const wc = this.activeContents()
+    if (!this.win || !this.finder || !wc || this.htmlFullscreen) return
+    this.palette?.close(false)
+    this.finder.start(wc, this.activeBounds(this.win))
+  }
+
+  /** Ctrl+K: відкриває палітру команд (або закриває, якщо вже відкрита). */
+  togglePalette(): void {
+    if (!this.win || !this.palette || this.htmlFullscreen) return
+    if (this.palette.open) return this.palette.close()
+    this.finder?.close(false)
+    const tabs: PaletteTab[] = this.state.workspaces.flatMap((ws) =>
+      ws.tabs.map((t) => ({
+        id: t.id,
+        title: t.title || t.url,
+        url: t.url,
+        favicon: t.favicon,
+        wsName: ws.name,
+        wsColor: ws.color,
+        here: ws.id === this.state.activeWorkspaceId,
+      })),
+    )
+    const actions = this.paletteActions().map(({ id, label, hint, keywords }) => ({ id, label, hint, keywords }))
+    this.palette.start(this.pageBounds(this.win), tabs, actions)
+  }
+
+  private runPalette(kind: 'tab' | 'action' | 'open', id: string): void {
+    if (!this.palette?.open) return
+    // Спершу закриваємо (фокус повертається сторінці), потім виконуємо: дія може сама
+    // перевести фокус (нова вкладка, адресний рядок).
+    this.palette.close()
+    if (kind === 'tab') this.activateTab(id)
+    else if (kind === 'open') this.newTab(id)
+    else this.paletteActions().find((a) => a.id === id)?.run()
+  }
+
+  /**
+   * Дії палітри. Список будується щоразу заново: залежить від того, чи є активна вкладка,
+   * які є простори тощо. Сторінка шару отримує лише id і назви; виконуємо тут, за id.
+   */
+  private paletteActions(): (PaletteAction & { run: () => void })[] {
+    const ws = this.activeWs()
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    const actions: (PaletteAction & { run: () => void })[] = []
+    const add = (id: string, label: string, run: () => void, hint?: string, keywords?: string): void => {
+      actions.push({ id, label, run, hint, keywords })
+    }
+    if (tab) {
+      add('close-tab', 'Закрити вкладку', () => this.closeTab(tab.id), 'Ctrl+W')
+      add('pin-tab', tab.pinned ? 'Відкріпити вкладку' : 'Закріпити вкладку', () => this.togglePin(tab.id), 'Ctrl+D')
+      add('reload', 'Перезавантажити сторінку', () => this.reload(false), 'Ctrl+R', 'оновити reload')
+      add('find', 'Знайти на сторінці', () => this.openFind(), 'Ctrl+F', 'пошук find')
+      add('copy-url', 'Копіювати адресу сторінки', () => clipboard.writeText(tab.url), undefined, 'url посилання link')
+      add('zoom-reset', 'Скинути масштаб', () => this.zoom(0), 'Ctrl+0', 'zoom')
+      add('devtools', 'Інструменти розробника', () => this.devtools(), 'F12', 'devtools console консоль')
+      const split = splitOf(ws, tab.id)
+      if (!tab.pinned && (split?.tabs.length ?? 1) < SPLIT_MAX) {
+        add('split-new', 'Нова вкладка поруч', () => this.newTabBeside(ws, tab), undefined, 'split розділення поруч view')
+      }
+      if (split) {
+        add('split-remove', 'Прибрати вкладку з розділення', () => {
+          unsplitTab(ws, tab.id)
+          this.layout()
+          this.changed()
+        }, undefined, 'split розділення')
+        add('split-dissolve', 'Скасувати розділення', () => this.dissolveSplit(ws, split.id), undefined, 'split розділення')
+      }
+    }
+    add('reopen-tab', 'Відкрити закриту вкладку', () => this.reopenClosed(), 'Ctrl+Shift+T')
+    if (ws.tabs.some((t) => !t.pinned)) add('clear-tabs', 'Закрити всі незакріплені вкладки', () => this.clearTabs(), undefined, 'очистити clear')
+    add(
+      'toggle-sidebar',
+      this.state.sidebarHidden ? 'Показати бічну панель' : 'Сховати бічну панель',
+      () => this.toggleSidebar(),
+      'Ctrl+S',
+      'sidebar панель',
+    )
+    add('settings', 'Налаштування', () => this.openSettings(), 'Ctrl+,', 'settings параметри')
+    add('settings-privacy', 'Налаштування: приватність і DNS', () => this.openSettings('privacy'), undefined, 'dns privacy')
+    add('settings-general', 'Налаштування: браузер за замовчуванням', () => this.openSettings('general'), undefined, 'default browser типовий')
+    add('settings-extensions', 'Налаштування: розширення', () => this.openSettings('extensions'), undefined, 'extensions додатки plugins')
+    add('settings-downloads', 'Налаштування: завантаження', () => this.openSettings('downloads'), undefined, 'downloads папка folder')
+    add('mini', 'Міні-вікно', () => this.openMini(), 'Ctrl+Alt+N', 'little mini popup вікно window')
+    add('new-workspace', 'Новий простір', () => this.addWorkspace(), undefined, 'workspace')
+    add('temp-workspace', 'Тимчасовий простір', () => this.addTempWorkspace(), 'Ctrl+Shift+N', 'приватний інкогніто private incognito')
+    this.state.workspaces.forEach((w, i) => {
+      if (w.id === ws.id) return
+      add(`ws:${w.id}`, `Перейти до простору «${w.name}»`, () => this.switchWorkspace(w.id), i < 9 ? `Ctrl+${i + 1}` : undefined, 'workspace')
+    })
+    return actions
+  }
+
+  /** F3 / Ctrl+G: наступний (1) чи попередній (-1) збіг. */
+  findStep(dir: 1 | -1): void {
+    if (this.finder?.open) this.finder.step(dir)
+    else this.openFind()
+  }
+
+  // ---------- Стан і зв'язок з інтерфейсом ----------
+
+  private activeWs(): Workspace {
+    return this.state.workspaces.find((w) => w.id === this.state.activeWorkspaceId) ?? this.state.workspaces[0]
+  }
+
+  private find(tabId: string): { ws: Workspace; tab: Tab } | null {
+    for (const ws of this.state.workspaces) {
+      const tab = ws.tabs.find((t) => t.id === tabId)
+      if (tab) return { ws, tab }
+    }
+    return null
+  }
+
+  private activeContents(): WebContents | null {
+    const id = this.activeWs().activeTabId
+    return (id && this.views.get(id)?.view.webContents) || null
+  }
+
+  /** Стан для диска: без тимчасових просторів (і без згадки про них як активні). */
+  private persisted(): PersistedState {
+    const workspaces = this.state.workspaces.filter((w) => !w.temporary)
+    const active = workspaces.some((w) => w.id === this.state.activeWorkspaceId)
+      ? this.state.activeWorkspaceId
+      : workspaces[0].id
+    return { ...this.state, workspaces, activeWorkspaceId: active }
+  }
+
+  /** Позначає зміни: зберігає стан (якщо треба) і надсилає його інтерфейсу. */
+  private changed(persist = true): void {
+    for (const ws of this.state.workspaces) cleanSplits(ws)
+    if (persist) store.save(this.persisted())
+    if (this.broadcastQueued) return
+    this.broadcastQueued = true
+    setImmediate(() => {
+      this.broadcastQueued = false
+      this.sendState()
+    })
+  }
+
+  private sendState(): void {
+    const win = this.win
+    if (!win || win.isDestroyed()) return
+    const wc = this.activeContents()
+    const ws = this.activeWs()
+    const activeTab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    const s: UiState = {
+      activeWorkspaceId: this.state.activeWorkspaceId,
+      sidebarHidden: this.state.sidebarHidden,
+      peek: this.peek,
+      workspaces: this.state.workspaces,
+      prompts: [...this.prompts.values()].map((p) => p.prompt),
+      downloads: this.downloads.list(),
+      update: this.updater.card(),
+      extensionsPartition: !ws.temporary && this.extensions.list().length ? partitionFor(ws) : null,
+      runtime: {
+        loading: [...this.views].filter(([, r]) => r.loading).map(([id]) => id),
+        loaded: [...this.views.keys()],
+        canGoBack: !!wc && wc.navigationHistory.canGoBack(),
+        canGoForward: !!wc && wc.navigationHistory.canGoForward(),
+        maximized: win.isMaximized(),
+        blocked: Object.fromEntries([...this.blocked].map(([id, urls]) => [id, urls.size])),
+        adblockOff: !!activeTab && allowlistEntry(activeTab.url) !== null,
+        panes: (() => {
+          const panes = this.visiblePanes(win)
+          return panes.size > 1 ? [...panes].map(([tabId, r]) => ({ tabId, ...r })) : []
+        })(),
+      },
+    }
+    win.webContents.send('state', s)
+  }
+
+  /** Обробляє команди інтерфейсу. Приймає їх лише від нашого вікна і верхнього шару. */
+  handle(sender: WebContents, msg: unknown): void {
+    if (!this.win || !msg || typeof msg !== 'object') return
+    const c = msg as Command
+    // Верхній шар може лише керувати пошуком і палітрою.
+    if (this.overlay?.isSender(sender)) {
+      if (c.type === 'find' && isStr(c.text)) this.finder?.search(c.text, c.dir === 1 || c.dir === -1 ? c.dir : undefined)
+      else if (c.type === 'findClose') this.finder?.close()
+      else if (c.type === 'paletteRun' && isStr(c.id) && ['tab', 'action', 'open'].includes(c.kind)) this.runPalette(c.kind, c.id)
+      else if (c.type === 'paletteClose') this.palette?.close()
+      return
+    }
+    if (this.settingsWin.isSender(sender)) return this.handleSettings(c)
+    // Смуга міні-вікна керує лише своїм вікном.
+    for (const mini of this.minis) if (mini.isSender(sender)) return mini.handle(c)
+    if (sender !== this.win.webContents) return
+    switch (c.type) {
+      case 'ready': return this.sendState()
+      case 'navigate': if (isStr(c.input)) this.navigate(c.input); return
+      case 'newTab': if (isStr(c.input)) this.newTab(c.input); return
+      case 'activateTab': if (isStr(c.tabId)) this.activateTab(c.tabId); return
+      case 'closeTab': if (isStr(c.tabId)) this.closeTab(c.tabId); return
+      case 'clearTabs': return this.clearTabs()
+      case 'moveTab':
+        if (isStr(c.tabId) && typeof c.pinned === 'boolean' && Number.isInteger(c.index)) {
+          this.moveTab(c.tabId, c.pinned, c.index)
+        }
+        return
+      case 'tabMenu': if (isStr(c.tabId)) this.tabMenu(c.tabId); return
+      case 'splitTab': if (isStr(c.tabId)) this.splitTab(c.tabId); return
+      case 'resizeSplit': {
+        const split = isStr(c.splitId) ? this.activeWs().splits.find((s) => s.id === c.splitId) : undefined
+        if (split && resizeSplit(split, c.sizes)) {
+          this.layout()
+          this.changed()
+        }
+        return
+      }
+      case 'back': return this.back()
+      case 'forward': return this.forward()
+      case 'reload': return this.reload(false)
+      case 'switchWorkspace': if (isStr(c.id)) this.switchWorkspace(c.id); return
+      case 'addWorkspace': return c.temporary ? this.addTempWorkspace() : this.addWorkspace()
+      case 'renameWorkspace': if (isStr(c.id) && isStr(c.name)) this.renameWorkspace(c.id, c.name); return
+      case 'workspaceMenu': if (isStr(c.id)) this.workspaceMenu(c.id); return
+      case 'shieldMenu': return this.shieldMenu()
+      case 'download':
+        if (isStr(c.id) && ['open', 'show', 'cancel'].includes(c.action)) this.downloads.run(c.id, c.action)
+        return
+      case 'downloadsClear': return this.downloads.clear()
+      case 'updateInstall': return this.updater.install()
+      case 'updateDismiss': return this.updater.dismiss()
+      case 'openSettings':
+        return this.openSettings(['general', 'privacy', 'downloads', 'extensions'].includes(c.section ?? '') ? c.section : undefined)
+      case 'permissionDecision':
+        if (isStr(c.id) && typeof c.allow === 'boolean') this.resolvePrompt(c.id, c.allow, !!c.remember)
+        return
+      case 'toggleSidebar': return this.toggleSidebar()
+      case 'peek': return this.setPeek(!!c.on)
+      case 'window':
+        if (c.action === 'minimize') this.win.minimize()
+        else if (c.action === 'maximize') this.win.isMaximized() ? this.win.unmaximize() : this.win.maximize()
+        else if (c.action === 'close') this.win.close()
+        return
+    }
+  }
+
+  // ---------- Вкладки ----------
+
+  /** Створює вкладку-подання, якщо його ще немає (вкладки завантажуються ліниво). */
+  private ensureView(ws: Workspace, tab: Tab): WebContentsView {
+    const existing = this.views.get(tab.id)
+    if (existing) return existing.view
+    const partition = partitionFor(ws)
+    const ses = session.fromPartition(partition)
+    this.prepareSession(ws, ses)
+    const view = new WebContentsView({
+      webPreferences: {
+        partition,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: false,
+        safeDialogs: true,
+      },
+    })
+    view.setBackgroundColor('#ffffff')
+    view.setBorderRadius(RADIUS)
+    view.setVisible(false)
+    this.views.set(tab.id, { view, wc: view.webContents, loading: false })
+    this.tabByContents.set(view.webContents.id, tab.id)
+    this.win?.contentView.addChildView(view)
+    // Не даємо WebRTC розкривати локальні IP-адреси.
+    view.webContents.setWebRTCIPHandlingPolicy('default_public_interface_only')
+    this.wire(tab.id, view.webContents)
+    if (this.win) this.extensions.addTab(view.webContents, this.win)
+    view.webContents.loadURL(tab.url || 'about:blank').catch(() => {})
+    return view
+  }
+
+  private destroyView(tabId: string): void {
+    const rec = this.views.get(tabId)
+    if (!rec) return
+    const { wc } = rec
+    this.views.delete(tabId)
+    this.tabByContents.delete(wc.id)
+    this.blocked.delete(tabId)
+    this.cancelPrompts(tabId)
+    clearTimeout(rec.httpsTimer)
+    this.extensions.removeTab(wc)
+    if (this.extensionsActive === wc) this.extensionsActive = null
+    this.win?.contentView.removeChildView(rec.view)
+    if (!wc.isDestroyed()) wc.close()
+  }
+
+  /** Підписується на події сторінки. */
+  private wire(tabId: string, wc: WebContents): void {
+    const update = (fn: (tab: Tab) => void): void => {
+      const hit = this.find(tabId)
+      if (!hit) return
+      fn(hit.tab)
+      this.changed()
+    }
+    const setLoading = (loading: boolean): void => {
+      const rec = this.views.get(tabId)
+      if (!rec) return
+      rec.loading = loading
+      this.changed(false)
+    }
+    const openFromPage = (url: string, activate: boolean): void => {
+      const hit = this.find(tabId)
+      if (hit && isTabUrl(url)) this.openTab(hit.ws, url, { activate, after: tabId })
+    }
+
+    // Тайм-аут для підміненого HTTPS. Таймер живе від початку навігації (або переадресації)
+    // на https-адресу, яку ми самі підмінили, до відповіді сервера (did-navigate) чи помилки.
+    const stopHttpsTimer = (): void => {
+      const rec = this.views.get(tabId)
+      if (rec) clearTimeout(rec.httpsTimer)
+    }
+    const watchHttps = (url: string): void => {
+      const rec = this.views.get(tabId)
+      if (!rec) return
+      clearTimeout(rec.httpsTimer)
+      // Повторне відкриття після тайм-ауту не стежимо: його запит скасується одразу.
+      if (!wasUpgraded(url) || rec.httpsTimedOut === url) return
+      rec.httpsTimer = setTimeout(() => {
+        rec.httpsTimedOut = url
+        failNextRequest(url)
+        wc.stop() // дасть did-fail-load з -3, його ігноруємо
+        void wc.loadURL(url).catch(() => {}) // запит скасується → сторінка помилки для url
+      }, HTTPS_TIMEOUT_MS)
+    }
+    wc.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) watchHttps(details.url)
+    })
+    wc.on('did-redirect-navigation', (details) => {
+      if (details.isMainFrame) watchHttps(details.url)
+    })
+
+    wc.on('did-start-loading', () => setLoading(true))
+    wc.on('did-stop-loading', () => setLoading(false))
+    wc.on('page-title-updated', (_e, title) => update((t) => { t.title = title }))
+    wc.on('did-navigate', (_e, url) =>
+      update((t) => {
+        stopHttpsTimer()
+        // Нова сторінка (не перехід за якорем): лічильник заблокованого з нуля,
+        // а запити дозволів старої сторінки більше нікому не потрібні.
+        this.blocked.delete(tabId)
+        this.cancelPrompts(tabId)
+        const rec = this.views.get(tabId)
+        if (rec) rec.httpFallbackHost = undefined
+        if (originOf(t.url) !== originOf(url)) t.favicon = null
+        t.url = url
+      }),
+    )
+    // Сторінка не відкрилася. Electron показав би порожнечу, тож вставляємо свою сторінку
+    // помилки. -3 (ERR_ABORTED) — не помилка: користувач пішов далі або це завантаження файлу.
+    wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return
+      stopHttpsTimer()
+      const rec = this.views.get(tabId)
+      // Запит, який ми самі скасували після тайм-ауту: показуємо як тайм-аут, а не -20.
+      if (rec?.httpsTimedOut === url) {
+        rec.httpsTimedOut = undefined
+        code = -118
+        description = 'ERR_CONNECTION_TIMED_OUT'
+      }
+      // Домену немає (-105, -137) чи немає мережі (-106): через HTTP теж не відкриється.
+      const httpsFailed = wasUpgraded(url) && ![-105, -106, -137].includes(code)
+      if (rec) rec.httpFallbackHost = httpsFailed ? new URL(url).hostname : undefined
+      // did-navigate при помилці не приходить, тож адресу вкладки оновлюємо тут.
+      update((t) => { t.url = url })
+      void wc.executeJavaScript(errorPageScript({ code, description, url, httpsFailed })).catch(() => {})
+    })
+    wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+      if (isMainFrame) update((t) => { t.url = url })
+    })
+    wc.on('page-favicon-updated', (_e, favicons) => {
+      void fetchFavicon(wc.session, favicons[0]).then((icon) => {
+        if (icon) update((t) => { t.favicon = icon })
+      })
+    })
+    wc.on('will-navigate', (e) => {
+      // «Продовжити через HTTP» на сторінці помилки: дозволяємо HTTP саме для цього хоста.
+      const fallback = this.views.get(tabId)?.httpFallbackHost
+      if (fallback && e.url.startsWith('http://') && originOf(e.url) === `http://${fallback}`) {
+        allowHttp(fallback)
+      }
+      if (isTabUrl(e.url)) return
+      e.preventDefault()
+      if (/^(mailto|tel):/i.test(e.url)) void shell.openExternal(e.url)
+    })
+    wc.setWindowOpenHandler(({ url, disposition }) => {
+      // Справжні спливні вікна (вхід через Google тощо) лишаємо вікнами: їм потрібен window.opener.
+      if (disposition === 'new-window' && isWebUrl(url)) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true, backgroundColor: '#ffffff' },
+        }
+      }
+      openFromPage(url, disposition !== 'background-tab')
+      return { action: 'deny' }
+    })
+    wc.on('did-create-window', (child) => {
+      child.webContents.setWindowOpenHandler(({ url }) => {
+        openFromPage(url, true)
+        return { action: 'deny' }
+      })
+    })
+    wc.on('context-menu', (_e, params) => this.pageMenu(tabId, wc, params))
+    // Клік у панелі розділення робить її активною: адресний рядок, «Назад» і пошук — для неї.
+    wc.on('focus', () => {
+      const hit = this.find(tabId)
+      if (!hit || hit.ws.id !== this.state.activeWorkspaceId || hit.ws.activeTabId === tabId) return
+      if (!splitOf(hit.ws, hit.ws.activeTabId)?.tabs.includes(tabId)) return
+      hit.ws.activeTabId = tabId
+      this.layout()
+      this.changed()
+    })
+    wc.on('before-input-event', (e, input) => {
+      if (input.type === 'keyDown' && input.key === 'F5') {
+        e.preventDefault()
+        wc.reload()
+      }
+    })
+    wc.on('enter-html-full-screen', () => {
+      this.htmlFullscreen = true
+      this.win?.setFullScreen(true)
+      this.layout()
+    })
+    wc.on('leave-html-full-screen', () => {
+      this.htmlFullscreen = false
+      this.win?.setFullScreen(false)
+      this.layout()
+    })
+    // Сторінка закрила себе сама (window.close(), напр. після входу через passkey) — закриваємо
+    // вкладку. Якщо ж це ми знищили view, запису вже немає, і нічого не відбувається.
+    wc.once('destroyed', () => {
+      if (this.views.get(tabId)?.wc !== wc) return
+      this.closeTab(tabId)
+    })
+    wc.on('render-process-gone', (_e, details) => {
+      if (details.reason === 'clean-exit') return
+      // Вкладка стає вивантаженою; клік по ній завантажить її знову.
+      this.destroyView(tabId)
+      this.layout()
+      this.changed(false)
+    })
+  }
+
+  /** Куди вставити нову вкладку: одразу після вкладки-джерела або на верх списку, як в Arc. */
+  private insertIndex(ws: Workspace, after?: string): number {
+    if (after) {
+      const i = ws.tabs.findIndex((t) => t.id === after)
+      if (i >= 0 && !ws.tabs[i].pinned) return i + 1
+    }
+    const first = ws.tabs.findIndex((t) => !t.pinned)
+    return first < 0 ? ws.tabs.length : first
+  }
+
+  openTab(ws: Workspace, url: string, opts: { activate?: boolean; after?: string } = {}): Tab {
+    const tab: Tab = { id: uid(), url, title: '', favicon: null, pinned: false }
+    ws.tabs.splice(this.insertIndex(ws, opts.after), 0, tab)
+    if (opts.activate !== false) {
+      this.activateTab(tab.id)
+    } else if (ws.id === this.state.activeWorkspaceId) {
+      this.ensureView(ws, tab)
+      this.layout()
+    }
+    this.changed()
+    return tab
+  }
+
+  activateTab(tabId: string): void {
+    const hit = this.find(tabId)
+    if (!hit) return
+    this.state.activeWorkspaceId = hit.ws.id
+    hit.ws.activeTabId = tabId
+    const view = this.ensureView(hit.ws, hit.tab)
+    this.layout()
+    view.webContents.focus()
+    this.changed()
+  }
+
+  /** Прибирає подання вкладки, за потреби видаляє її і вибирає нову активну. */
+  private detach(ws: Workspace, tab: Tab, remove: boolean): void {
+    const idx = ws.tabs.indexOf(tab)
+    // Закрили панель розділення: активною стає сусідня панель, а не просто наступна вкладка.
+    const sibling = splitOf(ws, tab.id)?.tabs.find((id) => id !== tab.id)
+    this.destroyView(tab.id)
+    if (remove) ws.tabs.splice(idx, 1)
+    if (ws.activeTabId !== tab.id) return
+    const rest = ws.tabs.filter((t) => t !== tab)
+    const next = rest.find((t) => t.id === sibling) ?? rest[Math.min(idx, rest.length - 1)] ?? null
+    ws.activeTabId = next?.id ?? null
+    if (next && ws.id === this.state.activeWorkspaceId) this.ensureView(ws, next).webContents.focus()
+  }
+
+  /** Звичайну вкладку закриває; закріплену лише вивантажує і повертає на її адресу. */
+  closeTab(tabId: string): void {
+    const hit = this.find(tabId)
+    if (!hit) return
+    const { ws, tab } = hit
+    if (tab.pinned) {
+      tab.url = tab.pinnedUrl ?? tab.url
+      this.detach(ws, tab, false)
+    } else {
+      this.rememberClosed(ws, tab)
+      this.detach(ws, tab, true)
+    }
+    this.layout()
+    this.changed()
+  }
+
+  closeActiveTab(): void {
+    const id = this.activeWs().activeTabId
+    if (id) this.closeTab(id)
+  }
+
+  private rememberClosed(ws: Workspace, tab: Tab): void {
+    this.closed.push({ wsId: ws.id, url: tab.url })
+    if (this.closed.length > CLOSED_LIMIT) this.closed.shift()
+  }
+
+  /** Закриває всі незакріплені вкладки активного простору (кнопка «Очистити»). */
+  private clearTabs(): void {
+    const ws = this.activeWs()
+    for (const tab of ws.tabs.filter((t) => !t.pinned)) {
+      this.rememberClosed(ws, tab)
+      this.destroyView(tab.id)
+    }
+    ws.tabs = ws.tabs.filter((t) => t.pinned)
+    if (!ws.tabs.some((t) => t.id === ws.activeTabId)) ws.activeTabId = null
+    this.layout()
+    this.changed()
+  }
+
+  reopenClosed(): void {
+    const c = this.closed.pop()
+    if (!c) return
+    const ws = this.state.workspaces.find((w) => w.id === c.wsId) ?? this.activeWs()
+    this.openTab(ws, c.url)
+  }
+
+  /** Переміщує вкладку на позицію index у групі закріплених або звичайних. */
+  private moveTab(tabId: string, pinned: boolean, index: number): void {
+    const hit = this.find(tabId)
+    if (!hit) return
+    const { ws, tab } = hit
+    ws.tabs.splice(ws.tabs.indexOf(tab), 1)
+    if (tab.pinned !== pinned) {
+      tab.pinned = pinned
+      tab.pinnedUrl = pinned ? tab.url : undefined
+    }
+    const group = ws.tabs.filter((t) => t.pinned === pinned)
+    let at: number
+    if (index < group.length) at = ws.tabs.indexOf(group[Math.max(0, index)])
+    else if (group.length) at = ws.tabs.indexOf(group[group.length - 1]) + 1
+    else at = pinned ? 0 : ws.tabs.length
+    ws.tabs.splice(at, 0, tab)
+    // Розділення переміщується цілим: інші його вкладки стають поруч у порядку панелей.
+    const split = splitOf(ws, tabId)
+    if (split && !pinned) {
+      const before = ws.tabs.slice(0, ws.tabs.indexOf(tab)).filter((t) => !split.tabs.includes(t.id)).length
+      const members = split.tabs.map((id) => ws.tabs.find((t) => t.id === id)).filter((t): t is Tab => !!t)
+      ws.tabs = ws.tabs.filter((t) => !split.tabs.includes(t.id))
+      ws.tabs.splice(before, 0, ...members)
+    }
+    this.changed()
+  }
+
+  /**
+   * Ctrl+клік чи «Розділити з активною»: вкладка стає поруч з активною (до 3 панелей)
+   * і отримує фокус. Якщо розділити не можна (закріплена, вже 3 панелі) — просто відкриваємо її.
+   */
+  private splitTab(tabId: string): void {
+    const hit = this.find(tabId)
+    if (!hit) return
+    const { ws } = hit
+    const active = ws.activeTabId
+    if (active && ws.id === this.state.activeWorkspaceId) splitWith(ws, active, tabId, uid)
+    this.activateTab(tabId)
+  }
+
+  /** Порожня вкладка правою панеллю розділення з активною; курсор — в адресний рядок. */
+  private newTabBeside(ws: Workspace, tab: Tab): void {
+    // У списку нова стає одразу за розділенням (його вкладки йдуть підряд).
+    const members = splitOf(ws, tab.id)?.tabs ?? [tab.id]
+    const last = ws.tabs.filter((t) => members.includes(t.id)).at(-1)?.id ?? tab.id
+    const added = this.openTab(ws, 'about:blank', { activate: false, after: last })
+    this.splitTab(added.id)
+    this.focusAddress('edit')
+  }
+
+  /** Прибирає розділення цілком (вкладки лишаються). */
+  private dissolveSplit(ws: Workspace, splitId: string): void {
+    ws.splits = ws.splits.filter((s) => s.id !== splitId)
+    this.layout()
+    this.changed()
+  }
+
+  private togglePin(tabId: string): void {
+    const hit = this.find(tabId)
+    if (!hit) return
+    // Закріплену ставимо в кінець закріплених, відкріплену на верх звичайних.
+    this.moveTab(tabId, !hit.tab.pinned, hit.tab.pinned ? 0 : Number.MAX_SAFE_INTEGER)
+  }
+
+  togglePinActive(): void {
+    const id = this.activeWs().activeTabId
+    if (id) this.togglePin(id)
+  }
+
+  /** Інший простір = інша сесія, тому сторінку буде завантажено там заново. */
+  private moveTabToWorkspace(tabId: string, wsId: string): void {
+    const hit = this.find(tabId)
+    const target = this.state.workspaces.find((w) => w.id === wsId)
+    if (!hit || !target || target === hit.ws) return
+    this.detach(hit.ws, hit.tab, true)
+    hit.tab.pinned = false
+    hit.tab.pinnedUrl = undefined
+    target.tabs.splice(this.insertIndex(target), 0, hit.tab)
+    this.layout()
+    this.changed()
+  }
+
+  cycleTab(dir: 1 | -1): void {
+    const ws = this.activeWs()
+    const order = [...ws.tabs.filter((t) => t.pinned), ...ws.tabs.filter((t) => !t.pinned)]
+    if (!order.length) return
+    const i = order.findIndex((t) => t.id === ws.activeTabId)
+    const next = order[(i + dir + order.length) % order.length]
+    this.activateTab(next.id)
+  }
+
+  // ---------- Навігація ----------
+
+  private navigate(input: string): void {
+    const url = toUrl(input)
+    if (!url) return
+    const ws = this.activeWs()
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    if (!tab) {
+      this.openTab(ws, url)
+      return
+    }
+    const loaded = this.views.has(tab.id)
+    tab.url = url
+    const view = this.ensureView(ws, tab)
+    if (loaded) view.webContents.loadURL(url).catch(() => {})
+    this.layout()
+    view.webContents.focus()
+    this.changed()
+  }
+
+  private newTab(input: string): void {
+    const url = toUrl(input)
+    if (url) this.openTab(this.activeWs(), url)
+  }
+
+  back(): void {
+    const h = this.activeContents()?.navigationHistory
+    if (h?.canGoBack()) h.goBack()
+  }
+
+  forward(): void {
+    const h = this.activeContents()?.navigationHistory
+    if (h?.canGoForward()) h.goForward()
+  }
+
+  reload(hard: boolean): void {
+    const wc = this.activeContents()
+    if (!wc) return
+    if (hard) wc.reloadIgnoringCache()
+    else wc.reload()
+  }
+
+  zoom(delta: number): void {
+    const wc = this.activeContents()
+    if (!wc) return
+    wc.setZoomLevel(delta === 0 ? 0 : wc.getZoomLevel() + delta)
+  }
+
+  devtools(): void {
+    this.activeContents()?.toggleDevTools()
+  }
+
+  uiDevtools(): void {
+    this.win?.webContents.toggleDevTools()
+  }
+
+  // ---------- Бічна панель ----------
+
+  /** Фокусує адресний рядок; якщо панель прихована, тимчасово показує її. */
+  focusAddress(mode: AddressMode): void {
+    if (!this.win) return
+    if (this.state.sidebarHidden) {
+      this.peek = true
+      this.layout()
+    }
+    this.win.webContents.focus()
+    this.sendState()
+    this.win.webContents.send('focus-address', mode)
+  }
+
+  toggleSidebar(): void {
+    this.state.sidebarHidden = !this.state.sidebarHidden
+    this.peek = false
+    this.layout()
+    this.changed()
+  }
+
+  private setPeek(on: boolean): void {
+    const peek = on && this.state.sidebarHidden
+    if (peek === this.peek) return
+    this.peek = peek
+    this.layout()
+    this.changed(false)
+  }
+
+  // ---------- Сесії й розширення ----------
+
+  /** Підготовка сесії простору: захист, дозволи, завантаження, розширення. */
+  private prepareSession(ws: Workspace, ses: Session): void {
+    harden(ses)
+    this.attachPermissions(ses, ws.id)
+    this.downloads.attach(ses)
+    // Розширення — лише в постійних просторах (Electron не підтримує їх у сесіях без диска).
+    if (!ws.temporary) void this.extensions.attach(ses)
+  }
+
+  /** chrome.tabs.create від розширення: вкладка в просторі, якому належить сесія. */
+  private extensionTab(ses: Session, url: string | undefined, active: boolean): [WebContents, BrowserWindow] | null {
+    const ws = this.state.workspaces.find((w) => !w.temporary && session.fromPartition(partitionFor(w)) === ses)
+    if (!ws || !this.win) return null
+    const tab = this.openTab(ws, url && isTabUrl(url) ? url : 'about:blank', { activate: active })
+    return [this.ensureView(ws, tab).webContents, this.win]
+  }
+
+  /** Видаляє розширення з усіх просторів і з диска (після підтвердження). */
+  private async removeExtension(id: string): Promise<void> {
+    const ext = this.extensions.info().find((e) => e.id === id)
+    const parent = this.settingsWin.window ?? this.win
+    if (!ext || !parent) return
+    const { response } = await dialog.showMessageBox(parent, {
+      type: 'warning',
+      buttons: ['Видалити', 'Скасувати'],
+      defaultId: 1,
+      cancelId: 1,
+      message: `Видалити розширення «${ext.name}»?`,
+      detail: 'Його буде прибрано з усіх просторів разом із даними (входи, налаштування розширення).',
+    })
+    if (response !== 0) return
+    await this.extensions.uninstall(id)
+  }
+
+  /** Chrome Web Store у вкладці постійного простору (у тимчасовому розширення не працюють). */
+  private openWebStore(): void {
+    const active = this.activeWs()
+    const ws = active.temporary ? this.state.workspaces.find((w) => !w.temporary) : active
+    if (!ws) return
+    this.openTab(ws, 'https://chromewebstore.google.com/category/extensions')
+    this.focus()
+  }
+
+  /** Підтвердження перед встановленням розширення з магазину. */
+  private async confirmExtensionInstall(request: { name: string; allSites: boolean }): Promise<boolean> {
+    if (!this.win) return false
+    this.focus()
+    const access = request.allSites
+      ? 'Воно зможе читати й змінювати сторінки всіх сайтів, які ви відкриваєте.'
+      : 'Воно працюватиме лише на окремих сайтах.'
+    const { response } = await dialog.showMessageBox(this.win, {
+      type: 'question',
+      buttons: ['Встановити', 'Скасувати'],
+      defaultId: 0,
+      cancelId: 1,
+      message: `Встановити розширення «${request.name}»?`,
+      detail: `${access}\n\nРозширення з'явиться в усіх просторах, крім тимчасового. Дані розширення (входи, налаштування) у кожному просторі окремі.`,
+    })
+    return response === 0
+  }
+
+  // ---------- Міні-вікно ----------
+
+  /**
+   * Відкриває міні-вікно в сесії активного простору: з адресою (посилання ззовні)
+   * або порожнім, з фокусом в адресі (Ctrl+Alt+N).
+   */
+  openMini(url?: string): void {
+    // Холодний старт із посиланням: головне вікно ще не показане. Воно важче за міні-вікно
+    // і з'явилося б пізніше — поверх нього. Тож міні-вікно відкриваємо після головного.
+    if (this.win && !this.win.isDestroyed() && !this.win.isVisible()) {
+      this.win.once('show', () => this.openMini(url))
+      return
+    }
+    const ws = this.activeWs()
+    const partition = partitionFor(ws)
+    // Та сама підготовка сесії, що й для вкладок: захист, дозволи, завантаження.
+    const ses = session.fromPartition(partition)
+    this.prepareSession(ws, ses)
+    const wsId = ws.id
+    const target = () => this.state.workspaces.find((w) => w.id === wsId) ?? this.activeWs()
+    const mini: MiniWindow = new MiniWindow(wsId, partition, url && isWebUrl(url) ? url : null, this.minis.size, {
+      workspace: () => {
+        const w = target()
+        return { name: w.name, color: w.color }
+      },
+      spaces: () => this.state.workspaces.map((w) => ({ id: w.id, name: w.name })),
+      toSpace: (pageUrl, toWsId) => {
+        // Поки що сторінка відкривається у вкладці заново (перенести саму сторінку без
+        // перезавантаження — окреме покращення).
+        const w = this.state.workspaces.find((x) => x.id === toWsId) ?? target()
+        this.openTab(w, pageUrl)
+        if (w.id !== this.state.activeWorkspaceId) this.switchWorkspace(w.id)
+        this.focus()
+      },
+      openLink: (linkUrl) => {
+        this.openTab(target(), linkUrl, { activate: false })
+      },
+      closed: () => this.minis.delete(mini),
+    })
+    this.minis.add(mini)
+  }
+
+  /** Перейменування чи зміна кольору простору: оновити кнопку «У простір» у міні-вікнах. */
+  private pushMinis(): void {
+    for (const mini of this.minis) mini.push()
+  }
+
+  // ---------- Простори ----------
+
+  switchWorkspace(id: string): void {
+    const ws = this.state.workspaces.find((w) => w.id === id)
+    if (!ws) return
+    this.state.activeWorkspaceId = id
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    this.layout()
+    if (tab) {
+      this.ensureView(ws, tab).webContents.focus()
+      this.layout()
+    }
+    this.changed()
+  }
+
+  switchWorkspaceIndex(i: number): void {
+    const ws = this.state.workspaces[i]
+    if (ws) this.switchWorkspace(ws.id)
+  }
+
+  /** Тимчасовий простір: лише один; повторний виклик переключає на наявний. */
+  addTempWorkspace(): void {
+    const existing = this.state.workspaces.find((w) => w.temporary)
+    if (existing) return this.switchWorkspace(existing.id)
+    const ws: Workspace = {
+      id: uid(),
+      name: 'Тимчасовий',
+      color: TEMP_COLOR,
+      activeTabId: null,
+      tabs: [],
+      permissions: {},
+      splits: [],
+      temporary: true,
+    }
+    this.state.workspaces.push(ws)
+    this.switchWorkspace(ws.id)
+    this.focusAddress('new')
+  }
+
+  addWorkspace(): void {
+    // Новий звичайний простір стає перед тимчасовим, щоб тимчасовий лишався останнім.
+    const n = this.state.workspaces.filter((w) => !w.temporary).length
+    const ws: Workspace = {
+      id: uid(),
+      name: `Простір ${n + 1}`,
+      color: COLORS[n % COLORS.length].value,
+      activeTabId: null,
+      tabs: [],
+      permissions: {},
+      splits: [],
+    }
+    this.state.workspaces.splice(n, 0, ws)
+    // Розширення завантажуються асинхронно: починаємо зараз, до першої сторінки простору.
+    this.prepareSession(ws, session.fromPartition(partitionFor(ws)))
+    this.switchWorkspace(ws.id)
+    if (!this.win) return
+    this.win.webContents.focus()
+    this.sendState()
+    this.win.webContents.send('start-rename', ws.id)
+  }
+
+  private renameWorkspace(id: string, name: string): void {
+    const ws = this.state.workspaces.find((w) => w.id === id)
+    const clean = name.trim().slice(0, 40)
+    if (!ws || !clean) return
+    ws.name = clean
+    this.changed()
+    this.pushMinis()
+  }
+
+  /** Чи можна видалити простір: має лишитися хоча б один звичайний. */
+  private canDeleteWorkspace(ws: Workspace): boolean {
+    return !!ws.temporary || this.state.workspaces.filter((w) => !w.temporary).length > 1
+  }
+
+  /**
+   * Видаляє простір разом із даними його сесії. Тимчасовий закривається без питань:
+   * його дані й так мали зникнути.
+   */
+  private async deleteWorkspace(id: string): Promise<void> {
+    const ws = this.state.workspaces.find((w) => w.id === id)
+    if (!ws || !this.win || !this.canDeleteWorkspace(ws)) return
+    if (!ws.temporary) {
+      const { response } = await dialog.showMessageBox(this.win, {
+        type: 'warning',
+        buttons: ['Видалити', 'Скасувати'],
+        defaultId: 1,
+        cancelId: 1,
+        message: `Видалити простір «${ws.name}»?`,
+        detail: 'Буде закрито всі його вкладки і видалено cookies та дані сайтів цього простору.',
+      })
+      if (response !== 0) return
+    }
+    for (const tab of ws.tabs) this.destroyView(tab.id)
+    for (const mini of [...this.minis]) if (mini.wsId === id) mini.close()
+    this.state.workspaces = this.state.workspaces.filter((w) => w !== ws)
+    // Інакше Ctrl+Shift+T відкрив би адреси з видаленого простору в іншому.
+    this.closed.splice(0, this.closed.length, ...this.closed.filter((c) => c.wsId !== id))
+    if (this.state.activeWorkspaceId === id) this.switchWorkspace(this.state.workspaces[0].id)
+    const ses = session.fromPartition(partitionFor(ws))
+    await Promise.allSettled([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()])
+    this.layout()
+    this.changed()
+  }
+
+  // ---------- Дозволи сайтів ----------
+
+  /** Одна сесія = один простір, тож рішення шукаємо в дозволах саме цього простору. */
+  private attachPermissions(ses: Session, wsId: string): void {
+    if (this.permissionSessions.has(ses)) return
+    this.permissionSessions.add(ses)
+    const savedFor = (origin: string): SitePermissions | undefined =>
+      this.state.workspaces.find((w) => w.id === wsId)?.permissions[origin]
+
+    // Запит (сайт викликав getUserMedia, geolocation тощо): можна відповісти пізніше.
+    ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+      if (isAlwaysAllowed(permission)) return callback(true)
+      const keys = keysFor(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)
+      const origin = permissionOrigin(details.requestingUrl)
+      if (!keys.length || !origin) return callback(false)
+
+      const verdict = decide(savedFor(origin), keys)
+      if (verdict !== 'ask') return callback(verdict === 'allow')
+
+      // Питати можна лише у вкладці; спливні вікна отримують «ні».
+      const tabId = this.tabByContents.get(wc.id)
+      if (!tabId) return callback(false)
+      const same = [...this.prompts.values()].find(
+        (p) => p.prompt.tabId === tabId && p.prompt.origin === origin && p.prompt.keys.join() === keys.join(),
+      )
+      if (same) {
+        same.callbacks.push(callback)
+        return
+      }
+      const id = uid()
+      this.prompts.set(id, { prompt: { id, tabId, origin, keys }, wsId, callbacks: [callback] })
+      // Якщо панель схована, а просить активна вкладка — показуємо панель, щоб запит не загубився.
+      if (this.state.sidebarHidden && this.activeWs().activeTabId === tabId) {
+        this.peek = true
+        this.layout()
+      }
+      this.changed(false)
+    })
+
+    // Перевірка без запиту (navigator.permissions.query, назви камер у списку пристроїв):
+    // відповідаємо одразу і лише «так» для збереженого дозволу.
+    // Увага: тут Electron дає origin зі слешем у кінці ("https://site/"), тож нормалізуємо.
+    // Невирішене сайт бачить як 'denied', а не 'prompt': API знає лише так/ні.
+    ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => {
+      if (isAlwaysAllowed(permission)) return true
+      const keys = keysFor(permission, details.mediaType ? [details.mediaType] : undefined)
+      const origin = permissionOrigin(requestingOrigin)
+      return keys.length > 0 && !!origin && decide(savedFor(origin), keys) === 'allow'
+    })
+  }
+
+  private resolvePrompt(id: string, allow: boolean, remember: boolean): void {
+    const pending = this.prompts.get(id)
+    if (!pending) return
+    this.prompts.delete(id)
+    const ws = this.state.workspaces.find((w) => w.id === pending.wsId)
+    if (remember && ws) {
+      const site = (ws.permissions[pending.prompt.origin] ??= {})
+      for (const key of pending.prompt.keys) site[key] = allow ? 'allow' : 'deny'
+    }
+    for (const callback of pending.callbacks) callback(allow)
+    this.changed(remember)
+  }
+
+  /** Відповідає «ні» на всі запити вкладки (її закрили або вона перейшла на іншу сторінку). */
+  private cancelPrompts(tabId: string): void {
+    let any = false
+    for (const [id, pending] of this.prompts) {
+      if (pending.prompt.tabId !== tabId) continue
+      this.prompts.delete(id)
+      for (const callback of pending.callbacks) callback(false)
+      any = true
+    }
+    if (any) this.changed(false)
+  }
+
+  private resetPermission(ws: Workspace, origin: string, key: PermissionKey): void {
+    const site = ws.permissions[origin]
+    if (!site) return
+    delete site[key]
+    if (!Object.keys(site).length) delete ws.permissions[origin]
+    this.changed()
+  }
+
+  // ---------- Блокування реклами ----------
+
+  /**
+   * Рахує унікальні заблоковані адреси сторінки. Деякі скрипти повторюють заблокований
+   * запит тисячі разів; так вони дають одиницю, а не «20k».
+   */
+  private countBlocked(contentsId: number, url: string): void {
+    const tabId = this.tabByContents.get(contentsId)
+    if (!tabId) return
+    let urls = this.blocked.get(tabId)
+    if (!urls) this.blocked.set(tabId, (urls = new Set()))
+    if (urls.size >= BLOCKED_MAX || urls.has(url)) return
+    urls.add(url)
+    // Блокувань бувають сотні за секунду: інтерфейс оновлюємо не частіше ніж раз на 500 мс.
+    this.blockedFlush ??= setTimeout(() => {
+      this.blockedFlush = undefined
+      this.changed(false)
+    }, BLOCKED_FLUSH_MS)
+  }
+
+  private shieldMenu(): void {
+    const ws = this.activeWs()
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    const site = tab && siteOf(tab.url)
+    if (!tab || !site) return
+    const entry = allowlistEntry(tab.url)
+    const count = this.blocked.get(tab.id)?.size ?? 0
+    const items: MenuItemConstructorOptions[] = [
+      {
+        label: menuLabel(entry ? `Блокування на ${entry} вимкнене` : `Заблоковано на цій сторінці: ${count}`),
+        enabled: false,
+      },
+      entry
+        ? { label: 'Увімкнути блокування для цього сайту', click: () => this.toggleAdblock(entry) }
+        : { label: menuLabel(`Вимкнути блокування на ${site}`), click: () => this.toggleAdblock(site) },
+    ]
+    // Збережені дозволи сайту в цьому просторі; клік скидає рішення (сайт знову спитає).
+    const origin = permissionOrigin(tab.url)
+    const saved = origin ? ws.permissions[origin] : undefined
+    const keys = saved ? (Object.keys(saved) as PermissionKey[]) : []
+    if (origin && keys.length) {
+      items.push(
+        { type: 'separator' },
+        { label: 'Дозволи (клацніть, щоб скинути)', enabled: false },
+        ...keys.map((key) => {
+          const name = PERMISSION_LABELS[key]
+          return {
+            label: `${name[0].toUpperCase()}${name.slice(1)}: ${saved?.[key] === 'allow' ? 'дозволено' : 'заборонено'}`,
+            click: () => this.resetPermission(ws, origin, key),
+          }
+        }),
+      )
+    }
+
+    // Electron показує сайтам невирішене як 'denied', тож сайти рідко просять сповіщення
+    // самі. Тому їх можна дозволити вручну (як у налаштуваннях сайту в Chrome).
+    if (origin && !saved?.notifications) {
+      items.push(
+        { type: 'separator' },
+        {
+          label: 'Дозволити сповіщення від цього сайту',
+          click: () => {
+            ;(ws.permissions[origin] ??= {}).notifications = 'allow'
+            this.changed()
+            this.views.get(tab.id)?.view.webContents.reload()
+          },
+        },
+      )
+    }
+    this.popup(items)
+  }
+
+  // ---------- Налаштування ----------
+
+  /** Ctrl+, / палітра / шестірня в блоці завантажень. */
+  openSettings(section?: SettingsSection): void {
+    this.settingsWin.open(section)
+  }
+
+  private settingsState(): Omit<SettingsState, 'section' | 'openSeq'> {
+    const { dir } = this.state.downloads
+    return {
+      dns: this.state.dns,
+      downloads: this.state.downloads,
+      systemDownloadsDir: app.getPath('downloads'),
+      downloadsDirMissing: !!dir && !existsSync(dir),
+      defaultBrowser: this.defaultBrowser,
+      extensions: this.extensions.info(),
+      update: this.updater.get(),
+    }
+  }
+
+  /**
+   * Перечитує з реєстру, чи Nook — браузер за замовчуванням. Викликається, коли вікно
+   * налаштувань відкривається чи отримує фокус: наприклад, після повернення з Параметрів Windows.
+   */
+  private async refreshDefaultBrowser(): Promise<void> {
+    const status = await defaultBrowserStatus()
+    if (status === this.defaultBrowser) return
+    this.defaultBrowser = status
+    this.settingsWin.push()
+  }
+
+  /** Зберігає зміну налаштувань і показує її у вікні налаштувань. */
+  private settingsChanged(): void {
+    this.changed()
+    this.settingsWin.push()
+  }
+
+  private setDns(provider: DnsProvider): void {
+    if (provider === this.state.dns) return
+    this.state.dns = provider
+    applyDns(provider)
+    this.settingsChanged()
+  }
+
+  private setDownloads(next: Partial<DownloadSettings>): void {
+    this.state.downloads = { ...this.state.downloads, ...next }
+    this.settingsChanged()
+  }
+
+  private async chooseDownloadsDir(): Promise<void> {
+    const parent = this.settingsWin.window ?? this.win
+    if (!parent) return
+    const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
+      title: 'Папка для завантажень',
+      defaultPath: this.state.downloads.dir ?? app.getPath('downloads'),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (canceled || !filePaths[0]) return
+    // Вибрали папку — отже, хочуть зберігати туди без питань.
+    this.setDownloads({ ask: false, dir: filePaths[0] })
+  }
+
+  /** Команди вікна налаштувань: лише зміна налаштувань. */
+  private handleSettings(c: Command): void {
+    switch (c.type) {
+      case 'settingsReady': return this.settingsWin.push()
+      case 'makeDefaultBrowser': return openDefaultAppsSettings()
+      case 'updateCheck': return this.updater.check()
+      case 'updateInstall': return this.updater.install()
+      case 'removeExtension': if (isStr(c.id)) void this.removeExtension(c.id); return
+      case 'openWebStore': return this.openWebStore()
+      case 'setDns': if (Object.hasOwn(DNS_LABELS, c.provider)) this.setDns(c.provider); return
+      case 'setDownloadsAsk': return this.setDownloads({ ask: !!c.ask })
+      case 'chooseDownloadsDir': return void this.chooseDownloadsDir()
+      case 'resetDownloadsDir': return this.setDownloads({ dir: null })
+      case 'closeSettings': return this.settingsWin.close()
+    }
+  }
+  /** Додає сайт у винятки або прибирає його, і перезавантажує його вкладки в активному просторі. */
+  private toggleAdblock(site: string): void {
+    const list = new Set(this.state.adblockAllowlist)
+    if (list.has(site)) list.delete(site)
+    else list.add(site)
+    this.state.adblockAllowlist = [...list].sort()
+    setAllowlist(list)
+    const affected = (url: string): boolean => {
+      const host = siteOf(url)
+      return !!host && (host === site || host.endsWith('.' + site))
+    }
+    for (const tab of this.activeWs().tabs) {
+      if (affected(tab.url)) this.views.get(tab.id)?.view.webContents.reload()
+    }
+    this.changed()
+  }
+
+  // ---------- Контекстні меню ----------
+
+  private popup(items: (MenuItemConstructorOptions | MenuItem)[]): void {
+    if (this.win) Menu.buildFromTemplate(items).popup({ window: this.win })
+  }
+
+  private tabMenu(tabId: string): void {
+    const hit = this.find(tabId)
+    if (!hit) return
+    const { ws, tab } = hit
+    const others = this.state.workspaces.filter((w) => w !== ws)
+    const loaded = this.views.has(tab.id)
+    const split = splitOf(ws, tab.id)
+    const active = ws.tabs.find((t) => t.id === ws.activeTabId)
+    const activeSplit = splitOf(ws, ws.activeTabId)
+    const splitItems: MenuItemConstructorOptions[] = split
+      ? [
+          {
+            label: 'Прибрати з розділення',
+            click: () => {
+              unsplitTab(ws, tab.id)
+              this.layout()
+              this.changed()
+            },
+          },
+          { label: 'Скасувати розділення', click: () => this.dissolveSplit(ws, split.id) },
+        ]
+      : !tab.pinned && active && active !== tab && !active.pinned
+        ? [
+            {
+              label: 'Показати поруч з активною (Ctrl+клік)',
+              enabled: (activeSplit?.tabs.length ?? 1) < SPLIT_MAX,
+              click: () => this.splitTab(tab.id),
+            },
+          ]
+        : []
+    this.popup([
+      { label: tab.pinned ? 'Відкріпити' : 'Закріпити', click: () => this.togglePin(tab.id) },
+      { label: 'Дублювати', click: () => this.openTab(ws, tab.url, { after: tab.id }) },
+      { label: 'Копіювати посилання', click: () => clipboard.writeText(tab.url) },
+      ...splitItems,
+      others.length
+        ? {
+            label: 'Перемістити в простір',
+            submenu: others.map((o) => ({ label: menuLabel(o.name), click: () => this.moveTabToWorkspace(tab.id, o.id) })),
+          }
+        : { label: 'Перемістити в простір', enabled: false },
+      { type: 'separator' },
+      ...(tab.pinned
+        ? [
+            { label: 'Вивантажити', enabled: loaded, click: () => this.closeTab(tab.id) },
+            {
+              label: 'Видалити закріплену',
+              click: () => {
+                this.togglePin(tab.id)
+                this.closeTab(tab.id)
+              },
+            },
+          ]
+        : [{ label: 'Закрити', click: () => this.closeTab(tab.id) }]),
+    ])
+  }
+
+  private workspaceMenu(id: string): void {
+    const ws = this.state.workspaces.find((w) => w.id === id)
+    if (!ws) return
+    this.popup([
+      {
+        label: 'Перейменувати',
+        click: () => {
+          this.switchWorkspace(id)
+          this.win?.webContents.focus()
+          this.sendState()
+          this.win?.webContents.send('start-rename', id)
+        },
+      },
+      {
+        label: 'Колір',
+        submenu: COLORS.map((c) => ({
+          label: c.name,
+          type: 'radio' as const,
+          checked: ws.color === c.value,
+          click: () => {
+            ws.color = c.value
+            this.changed()
+            this.pushMinis()
+          },
+        })),
+      },
+      { type: 'separator' },
+      ws.temporary
+        ? { label: 'Закрити тимчасовий простір', click: () => void this.deleteWorkspace(id) }
+        : { label: 'Видалити простір…', enabled: this.canDeleteWorkspace(ws), click: () => void this.deleteWorkspace(id) },
+    ])
+  }
+
+  private pageMenu(tabId: string, wc: WebContents, p: ContextMenuParams): void {
+    const hit = this.find(tabId)
+    if (!hit) return
+    const { ws } = hit
+    const items: (MenuItemConstructorOptions | MenuItem)[] = []
+    if (p.linkURL && isWebUrl(p.linkURL)) {
+      items.push(
+        { label: 'Відкрити у новій вкладці', click: () => this.openTab(ws, p.linkURL, { activate: false, after: tabId }) },
+        { label: 'Копіювати адресу посилання', click: () => clipboard.writeText(p.linkURL) },
+        { label: 'Зберегти посилання', click: () => wc.downloadURL(p.linkURL) },
+        { type: 'separator' },
+      )
+    }
+    if (p.mediaType === 'image' && p.srcURL && isWebUrl(p.srcURL)) {
+      items.push(
+        { label: 'Відкрити зображення у новій вкладці', click: () => this.openTab(ws, p.srcURL, { after: tabId }) },
+        { label: 'Копіювати зображення', click: () => wc.copyImageAt(p.x, p.y) },
+        { label: 'Зберегти зображення', click: () => wc.downloadURL(p.srcURL) },
+        { type: 'separator' },
+      )
+    }
+    const selection = p.selectionText.trim()
+    if (p.isEditable) {
+      items.push(
+        { label: 'Вирізати', role: 'cut', enabled: p.editFlags.canCut },
+        { label: 'Копіювати', role: 'copy', enabled: p.editFlags.canCopy },
+        { label: 'Вставити', role: 'paste', enabled: p.editFlags.canPaste },
+        { label: 'Виділити все', role: 'selectAll' },
+        { type: 'separator' },
+      )
+    } else if (selection) {
+      const short = selection.length > 30 ? selection.slice(0, 30) + '…' : selection
+      items.push(
+        { label: 'Копіювати', role: 'copy' },
+        { label: menuLabel(`Шукати «${short}»`), click: () => this.openTab(ws, searchUrl(selection.slice(0, 500)), { after: tabId }) },
+        { type: 'separator' },
+      )
+    }
+    // Пункти, які додали розширення (chrome.contextMenus).
+    const fromExtensions = this.extensions.menuItems(wc, p)
+    if (fromExtensions.length) items.push(...fromExtensions, { type: 'separator' })
+    items.push(
+      { label: 'Назад', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+      { label: 'Вперед', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
+      { label: 'Перезавантажити', click: () => wc.reload() },
+      { type: 'separator' },
+      { label: 'Дослідити елемент', click: () => wc.inspectElement(p.x, p.y) },
+    )
+    this.popup(items)
+  }
+}

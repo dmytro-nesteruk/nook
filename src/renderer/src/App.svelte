@@ -1,0 +1,202 @@
+<script lang="ts">
+  import { SPLIT_MIN_SHARE } from '../../shared/types'
+  import { app, cmd } from './lib/state.svelte'
+  import Sidebar from './components/Sidebar.svelte'
+
+  const s = $derived(app.s)
+  const ws = $derived(s ? (s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]) : null)
+  const sidebarVisible = $derived(!!s && (!s.sidebarHidden || s.peek))
+
+  // Роздільники розділення: у проміжках між панелями (сторінки лежать поверх інтерфейсу,
+  // тож доступні лише ці проміжки). Тягнемо — головний процес перекладає панелі наживо.
+  const panes = $derived(s?.runtime.panes ?? [])
+  const split = $derived(ws && panes.length > 1 ? ws.splits.find((sp) => sp.tabs.includes(panes[0].tabId)) : undefined)
+  const dividers = $derived(
+    panes.slice(1).map((p, i) => {
+      const left = panes[i].x + panes[i].width
+      return { i, x: left, y: p.y, width: p.x - left, height: p.height }
+    }),
+  )
+
+  let drag: { i: number; startX: number; widths: number[]; splitId: string } | null = $state(null)
+  let pending: number[] | null = null
+
+  function send(sizes: number[]): void {
+    // Не частіше за кадр: головному процесу досить одного оновлення на кадр.
+    const first = !pending
+    pending = sizes
+    if (!first) return
+    requestAnimationFrame(() => {
+      if (drag && pending) cmd({ type: 'resizeSplit', splitId: drag.splitId, sizes: pending })
+      pending = null
+    })
+  }
+
+  function down(e: PointerEvent, i: number): void {
+    if (e.button !== 0 || !split) return
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    drag = { i, startX: e.clientX, widths: panes.map((p) => p.width), splitId: split.id }
+  }
+
+  function move(e: PointerEvent): void {
+    if (!drag) return
+    const { i, widths } = drag
+    const total = widths.reduce((a, w) => a + w, 0)
+    const min = SPLIT_MIN_SHARE * total
+    const pair = widths[i] + widths[i + 1]
+    const left = Math.min(pair - min, Math.max(min, widths[i] + e.clientX - drag.startX))
+    const next = [...widths]
+    next[i] = left
+    next[i + 1] = pair - left
+    send(next.map((w) => w / total))
+  }
+
+  function up(): void {
+    drag = null
+  }
+
+  /** Подвійний клік — рівні панелі. */
+  function equalize(): void {
+    if (split) cmd({ type: 'resizeSplit', splitId: split.id, sizes: split.tabs.map(() => 1 / split.tabs.length) })
+  }
+
+  cmd({ type: 'ready' })
+</script>
+
+{#if s && ws}
+  <div class="root" style:--ws={ws.color}>
+    {#if sidebarVisible}
+      <Sidebar {s} {ws} />
+    {:else}
+      <!-- Коли панель прихована, наведення на лівий край тимчасово показує її. -->
+      <div class="edge" role="presentation" onmouseenter={() => cmd({ type: 'peek', on: true })}></div>
+    {/if}
+    <main class="main">
+      <!-- Рамка панелі розділення, де фокус: трохи більша за саму панель, тож видно лише
+           облямівку в проміжку між сторінками (сторінки лежать поверх інтерфейсу). -->
+      {#each s.runtime.panes as pane (pane.tabId)}
+        {#if pane.tabId === ws.activeTabId}
+          <div
+            class="pane-focus"
+            style:left="{pane.x - 2}px"
+            style:top="{pane.y - 2}px"
+            style:width="{pane.width + 4}px"
+            style:height="{pane.height + 4}px"
+          ></div>
+        {/if}
+      {/each}
+      {#each dividers as d (d.i)}
+        <div
+          class="divider"
+          class:dragging={drag?.i === d.i}
+          style:left="{d.x}px"
+          style:top="{d.y}px"
+          style:width="{d.width}px"
+          style:height="{d.height}px"
+          role="separator"
+          aria-orientation="vertical"
+          title="Перетягніть, щоб змінити ширину; подвійний клік — порівну"
+          onpointerdown={(e) => down(e, d.i)}
+          onpointermove={move}
+          onpointerup={up}
+          onpointercancel={up}
+          ondblclick={equalize}
+        ></div>
+      {/each}
+      {#if !ws.activeTabId}
+        <div class="empty">
+          <div class="logo">Nook</div>
+          <p>У просторі «{ws.name}» нічого не відкрито</p>
+          <p class="hint"><kbd>Ctrl</kbd> + <kbd>T</kbd> нова вкладка</p>
+        </div>
+      {/if}
+    </main>
+  </div>
+{/if}
+
+<style>
+  .root {
+    height: 100%;
+    display: flex;
+    background: color-mix(in oklab, var(--ws) 26%, #121116);
+    transition: background 0.3s;
+  }
+
+  .edge {
+    width: 8px;
+    flex: none;
+  }
+
+  .main {
+    flex: 1;
+    position: relative;
+    -webkit-app-region: drag;
+  }
+
+  /* Координати панелей — від кута вікна, тож рамка фіксована відносно вікна. */
+  .pane-focus {
+    position: fixed;
+    border: 2px solid color-mix(in oklab, var(--ws) 75%, white);
+    border-radius: 12px;
+    pointer-events: none;
+  }
+
+  /* Вікно тягнеться за порожні місця (app-region: drag) — роздільник із цього виключаємо. */
+  .divider {
+    position: fixed;
+    -webkit-app-region: no-drag;
+    cursor: col-resize;
+    display: grid;
+    place-items: center;
+  }
+
+  .divider::after {
+    content: '';
+    width: 3px;
+    height: 40px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.18);
+    transition:
+      background 0.15s,
+      height 0.15s;
+  }
+
+  .divider:hover::after,
+  .divider.dragging::after {
+    height: 80px;
+    background: color-mix(in oklab, var(--ws) 70%, white);
+  }
+
+  .empty {
+    position: absolute;
+    inset: 8px 8px 8px 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.22);
+    color: var(--fg-muted);
+  }
+
+  .logo {
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    color: color-mix(in oklab, var(--ws) 60%, white);
+    margin-bottom: 8px;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  kbd {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    font-family: inherit;
+    font-size: 12px;
+  }
+</style>

@@ -1,0 +1,50 @@
+# Збірка інсталятора: pnpm dist → dist/Nook-Setup-<версія>.exe
+# appId має збігатися з AppUserModelID у src/main/index.ts.
+appId: local.nook.browser
+productName: Nook
+directories:
+  buildResources: build
+  output: dist
+# У програму йде лише зібраний код (out/) і package.json; залежності (блокувальник реклами)
+# electron-builder додає сам.
+files:
+  - out/**
+  - package.json
+# Запобіжники Electron (вшиваються в Nook.exe): зібрана програма не стане голим Node
+# (ELECTRON_RUN_AS_NODE), не послухає NODE_OPTIONS чи --inspect (через них можна було б
+# виконати свій код у браузері) і завантажить лише перевірений app.asar.
+# Cookies на диску шифруються засобами Windows (DPAPI).
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
+# Самооновлення: звідки встановлений Nook бере нові версії (README, «Випуск нової версії»).
+# Випуски лежать у публічному репозиторії GitHub із кодом Nook (вкладка Releases).
+# Встановлений Nook читає звідси, чи є нова версія; pnpm release сюди викладає.
+publish:
+  provider: github
+  owner: dmytro-nesteruk
+  repo: nook
+  # Одразу опублікований випуск (не чернетка): інакше встановлені Nook його не побачать.
+  releaseType: release
+win:
+  target: nsis
+  icon: build/icon.png
+nsis:
+  artifactName: Nook-Setup-${version}.${ext}
+  # Звичайний короткий майстер: для вашого користувача, без прав адміністратора,
+  # у %LOCALAPPDATA%\Programs\Nook (папку можна змінити).
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: Nook
+  createDesktopShortcut: true
+  runAfterFinish: true
+  # Профіль (простори, входи) при видаленні програми лишається: перевстановлення його підхопить.
+  deleteAppDataOnUninstall: false
+  # Реєстрація браузером у Windows (див. коментарі у файлі).
+  include: build/installer.nsh

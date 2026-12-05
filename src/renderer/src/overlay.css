@@ -1,0 +1,33 @@
+/* Шар прозорий: видно лише картку, решта прямокутника показує сторінку під ним. */
+:root {
+  color-scheme: dark;
+  --fg: #eeebf3;
+  --fg-muted: rgba(238, 235, 243, 0.58);
+  --hover: rgba(255, 255, 255, 0.08);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--fg);
+  user-select: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: default;
+}

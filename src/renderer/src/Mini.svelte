@@ -1,0 +1,269 @@
+<script lang="ts">
+  import type { MiniState } from '../../shared/types'
+  import Icon from './components/Icon.svelte'
+
+  let s = $state<MiniState | null>(null)
+  let input = $state<HTMLInputElement>()
+  let editing = $state(false)
+  let text = $state('')
+  let copied = $state(false)
+  let lastFocus = 0
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined
+
+  const cmd = window.nook.cmd
+  window.nook.on('mini', (next) => {
+    s = next
+    if (!editing) text = next.url
+    // Головний процес просить фокус в адресі (порожнє вікно, Ctrl+L).
+    if (next.focusSeq !== lastFocus) {
+      lastFocus = next.focusSeq
+      queueMicrotask(() => {
+        input?.focus()
+        input?.select()
+      })
+    }
+  })
+  cmd({ type: 'miniReady' })
+
+  /** Без фокусу показуємо лише домен: так видно, куди веде посилання. */
+  function hostOf(url: string): string {
+    try {
+      return new URL(url).host.replace(/^www\./, '')
+    } catch {
+      return url
+    }
+  }
+
+  function onfocus(): void {
+    editing = true
+    text = s?.url ?? ''
+    queueMicrotask(() => input?.select())
+  }
+
+  function onblur(): void {
+    editing = false
+    text = s?.url ?? ''
+  }
+
+  function onkeydown(e: KeyboardEvent): void {
+    if (e.key === 'Enter' && text.trim()) {
+      cmd({ type: 'miniNavigate', input: text.trim() })
+      input?.blur()
+    } else if (e.key === 'Escape') {
+      input?.blur()
+    }
+  }
+
+  /** Меню просторів під кнопкою ▾ (від її лівого нижнього кута). */
+  function spaceMenu(e: MouseEvent): void {
+    const r = (e.currentTarget as HTMLElement).closest('.split')!.getBoundingClientRect()
+    cmd({ type: 'miniSpaceMenu', x: r.left, y: r.bottom + 4 })
+  }
+
+  function copy(): void {
+    cmd({ type: 'miniCopy' })
+    copied = true
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => (copied = false), 1500)
+  }
+</script>
+
+<div class="bar">
+  <button class="icon" title="Назад (Alt+←)" disabled={!s?.canGoBack} onclick={() => cmd({ type: 'miniBack' })}>
+    <Icon name="back" size={16} />
+  </button>
+  <button class="icon" title="Перезавантажити (Ctrl+R)" onclick={() => cmd({ type: 'miniReload' })}>
+    <Icon name="reload" size={15} />
+  </button>
+
+  <input
+    bind:this={input}
+    class="address"
+    spellcheck="false"
+    placeholder="Адреса або пошук"
+    title={s?.title || s?.url || ''}
+    value={editing ? text : hostOf(s?.url ?? '')}
+    oninput={(e) => (text = e.currentTarget.value)}
+    {onfocus}
+    {onblur}
+    {onkeydown}
+  />
+
+  <div class="spacer"></div>
+
+  {#if s?.url}
+    <button class="icon" title={copied ? 'Скопійовано' : 'Копіювати посилання'} onclick={copy}>
+      <Icon name={copied ? 'clipboard' : 'link'} size={15} />
+    </button>
+    <!-- Подвійна кнопка: основна частина — у простір вікна, ▾ — вибрати інший простір. -->
+    <div class="split">
+      <button
+        class="space"
+        title="Відкрити вкладкою в просторі «{s.workspace.name}» (Ctrl+O)"
+        onclick={() => cmd({ type: 'miniToSpace' })}
+      >
+        <span class="dot" style:background={s.workspace.color}></span>
+        У простір
+        <Icon name="expand" size={13} />
+      </button>
+      <button class="more" title="Вибрати простір" onclick={spaceMenu}>
+        <Icon name="down" size={13} />
+      </button>
+    </div>
+  {/if}
+  <!-- Кнопка ✕ — остання, як у вікні налаштувань (зони перетягування йдуть у порядку документа). -->
+  <button class="close" title="Закрити (Ctrl+W)" onclick={() => cmd({ type: 'miniClose' })}>
+    <Icon name="close" size={16} />
+  </button>
+
+  {#if s?.loading}<div class="progress"></div>{/if}
+</div>
+
+<style>
+  /* Уся смуга — зона перетягування вікна; кнопки й адреса — ні. */
+  .bar {
+    position: relative;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 6px;
+    -webkit-app-region: drag;
+  }
+
+  button,
+  input {
+    -webkit-app-region: no-drag;
+  }
+
+  .icon {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--fg-muted);
+  }
+
+  .icon:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--fg);
+  }
+
+  .icon:disabled {
+    opacity: 0.35;
+  }
+
+  .address {
+    flex: 0 1 420px;
+    min-width: 80px;
+    height: 28px;
+    margin-left: 6px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.05);
+    outline: none;
+    text-overflow: ellipsis;
+  }
+
+  .address:not(:focus) {
+    color: var(--fg-muted);
+  }
+
+  .address:hover:not(:focus) {
+    background: var(--hover);
+  }
+
+  .address:focus {
+    border-color: var(--accent);
+    background: rgba(0, 0, 0, 0.25);
+    user-select: text;
+  }
+
+  /* Порожнє місце між адресою й кнопками — за нього зручно тягнути вікно. */
+  .spacer {
+    flex: 1;
+    min-width: 12px;
+  }
+
+  .split {
+    flex: none;
+    display: flex;
+    gap: 1px;
+    margin: 0 4px;
+  }
+
+  .space,
+  .more {
+    height: 28px;
+    display: flex;
+    align-items: center;
+    border: 0;
+    background: var(--active);
+  }
+
+  .space {
+    gap: 7px;
+    padding: 0 9px 0 10px;
+    border-radius: 7px 0 0 7px;
+    white-space: nowrap;
+  }
+
+  .more {
+    padding: 0 6px;
+    border-radius: 0 7px 7px 0;
+    color: var(--fg-muted);
+  }
+
+  .space:hover,
+  .more:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: var(--fg);
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .close {
+    width: 46px;
+    height: 40px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+  }
+
+  .close:hover {
+    background: #c42b1c;
+    color: #fff;
+  }
+
+  /* Тонка смужка завантаження внизу смуги. */
+  .progress {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 30%;
+    background: var(--accent);
+    animation: slide 1.1s ease-in-out infinite;
+  }
+
+  @keyframes slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(340%);
+    }
+  }
+</style>

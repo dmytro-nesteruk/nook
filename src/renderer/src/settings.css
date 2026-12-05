@@ -1,0 +1,40 @@
+:root {
+  color-scheme: dark;
+  --fg: #eeebf3;
+  --fg-muted: rgba(238, 235, 243, 0.58);
+  --hover: rgba(255, 255, 255, 0.07);
+  --active: rgba(255, 255, 255, 0.12);
+  --accent: #7c5cff;
+  --bg: #1b1a20;
+  --panel: #232129;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  color: var(--fg);
+  background: var(--bg);
+  user-select: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: default;
+}
