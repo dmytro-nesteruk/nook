@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/dmytro-nesteruk/nook/compare/v0.2.1...v0.3.0) (2026-12-05)
+
+### Features
+
+* **folders:** animate opening and closing a folder ([f1cc84a](https://github.com/dmytro-nesteruk/nook/commit/f1cc84a8e72942e4b45b13abf7421295c55b6ac7))
+* **folders:** nested folders in the pinned section ([beb7df7](https://github.com/dmytro-nesteruk/nook/commit/beb7df75bdb2e9d66202b6b460f7a72d1897f5e4))
+* **sidebar:** resizable width and a slide animation ([2672ae6](https://github.com/dmytro-nesteruk/nook/commit/2672ae6e85eafd59783e3b7ead97148ca83b887a))
+* **split:** drag a tab onto the page to split ([667f17a](https://github.com/dmytro-nesteruk/nook/commit/667f17a0aeb5a09df97fed728cf14644aa9a574f))
+
+### Bug Fixes
+
+* **settings:** start the scrollbar below the close button ([c16cead](https://github.com/dmytro-nesteruk/nook/commit/c16cead0015402bc867881ae0dc526d172deb293))
+* **sidebar:** keep a peeking sidebar open over the title bar ([7de4474](https://github.com/dmytro-nesteruk/nook/commit/7de447483b5bb578cdb2fa055cf1a57d5fb00276))
+
 ## [0.2.1](https://github.com/dmytro-nesteruk/nook/compare/v0.2.0...v0.2.1) (2026-12-05)
 
 ## [0.2.0](https://github.com/dmytro-nesteruk/nook/compare/v0.1.0...v0.2.0) (2026-12-05)
