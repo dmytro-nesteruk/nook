@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1](https://github.com/dmytro-nesteruk/nook/compare/v0.4.0...v0.4.1) (2026-12-05)
+
+### Bug Fixes
+
+* **macos:** fail passkey requests at once instead of hanging ([6319568](https://github.com/dmytro-nesteruk/nook/commit/6319568d95f9608893487e7b488ae39bb8569d09))
+
 ## [0.4.0](https://github.com/dmytro-nesteruk/nook/compare/v0.3.1...v0.4.0) (2026-12-05)
 
 ### Features
