@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
+
   import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, type UiState, type Workspace } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
+  import { spaceIn, spaceOut, switching } from '../lib/space-switch'
   import { app, cmd } from '../lib/state.svelte'
   import AddressBar from './AddressBar.svelte'
   import ColorPicker from './ColorPicker.svelte'
@@ -17,8 +20,19 @@
 
   let { s, ws }: { s: UiState; ws: Workspace } = $props()
 
-  const tabs = $derived(ws.tabs.filter((t) => !t.pinned))
   const activeTab = $derived(ws.tabs.find((t) => t.id === ws.activeTabId) ?? null)
+
+  // Which way a space switch slides: known before the new space is rendered.
+  let shown = untrack(() => ws.id)
+  $effect.pre(() => {
+    if (ws.id === shown) return
+    switching(
+      s.workspaces.map((w) => w.id),
+      shown,
+      ws.id,
+    )
+    shown = ws.id
+  })
 
   // ---------- Resizing: dragging the right edge ----------
 
@@ -88,21 +102,29 @@
     {/key}
   {/if}
   <PermissionCard prompts={s.prompts.filter((p) => p.tabId === ws.activeTabId)} />
-  <WorkspaceHeader {ws} hasTabs={tabs.length > 0} />
-  {#if app.iconPicker === ws.id && !ws.temporary}
-    <IconPicker {ws} />
-  {/if}
-  {#if app.colorPicker === ws.id}
-    <ColorPicker {ws} />
-  {/if}
-  <div class="scroll">
-    <PinnedTree {ws} {s} />
-    <div class="sep"></div>
-    <button class="new-tab" onclick={() => (app.focusRequest = 'new')}>
-      <Icon name="plus" size={14} />
-      {t('sidebar.newTab')}
-    </button>
-    <TabList {tabs} {ws} {s} pinned={false} />
+  <!-- The space's own content. On a switch the old one slides out while the new one slides in
+       (lib/space-switch.ts); a keyed each keeps the outgoing one showing its own space meanwhile. -->
+  <div class="spaces">
+    {#each [ws] as w (w.id)}
+      <div class="space" in:spaceIn out:spaceOut>
+        <WorkspaceHeader ws={w} hasTabs={w.tabs.some((t) => !t.pinned)} />
+        {#if app.iconPicker === w.id && !w.temporary}
+          <IconPicker ws={w} />
+        {/if}
+        {#if app.colorPicker === w.id}
+          <ColorPicker ws={w} />
+        {/if}
+        <div class="scroll">
+          <PinnedTree ws={w} {s} />
+          <div class="sep"></div>
+          <button class="new-tab" onclick={() => (app.focusRequest = 'new')}>
+            <Icon name="plus" size={14} />
+            {t('sidebar.newTab')}
+          </button>
+          <TabList tabs={w.tabs.filter((t) => !t.pinned)} ws={w} {s} pinned={false} />
+        </div>
+      </div>
+    {/each}
   </div>
   {#if s.update}
     <UpdateCard update={s.update} />
@@ -162,6 +184,25 @@
   .resize:hover::after,
   .resize.active::after {
     background: color-mix(in oklab, var(--ws) 70%, white);
+  }
+
+  /* The outgoing and the incoming space in the same cell, one over the other; clipped at the sides. */
+  .spaces {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    overflow: hidden;
+    /* Room for the scrollbar, which .scroll moves out into the sidebar's padding. */
+    margin-right: -4px;
+  }
+
+  .space {
+    grid-area: 1 / 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding-right: 4px;
   }
 
   .scroll {

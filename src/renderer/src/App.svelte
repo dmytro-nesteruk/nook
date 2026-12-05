@@ -3,6 +3,7 @@
   import Sidebar from './components/Sidebar.svelte'
   import { t } from './lib/i18n.svelte'
   import { isMac } from './lib/platform'
+  import { bgIn, bgOut } from './lib/space-switch'
   import { app, cmd } from './lib/state.svelte'
   import { GRAIN_STRENGTH, background, grain } from './lib/theme'
 
@@ -73,10 +74,14 @@
     class:still={s.reducedMotion}
     class:frost={ws.frost}
     style:--ws={ws.color}
-    style:background={background(ws)}
     style:--sidebar-width="{sidebarWidth}px"
     style:--slide="{SIDEBAR_SLIDE_MS}ms"
   >
+    <!-- The background (lib/theme.ts), a layer per space: on a switch the new one fades in over the
+         old one (lib/space-switch.ts); the keyed each keeps the old one with its own colors meanwhile. -->
+    {#each [ws] as w (w.id)}
+      <div class="bg" style:background={background(w)} in:bgIn out:bgOut></div>
+    {/each}
     {#if ws.grain}
       {@const tile = grain()}
       <!-- Film grain (lib/theme.ts): over the background, under everything else. -->
@@ -148,11 +153,16 @@
   .root {
     height: 100%;
     display: flex;
-    /* The background itself: lib/theme.ts (the space's color or gradient), set inline. */
-    transition: background 0.3s;
     position: relative;
-    /* Its own stacking context: the grain (z-index -1) sits over the background, under the content. */
+    /* Its own stacking context: the background layers (z-index -2) and the grain (-1) under the content. */
     isolation: isolate;
+  }
+
+  .bg {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
   }
 
   .grain {
