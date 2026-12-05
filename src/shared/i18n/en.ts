@@ -14,6 +14,8 @@ export const en = {
   'wsColor.add': 'Add a color (gradient)',
   'wsColor.remove': 'Remove this color',
   'wsColor.tint': 'Intensity',
+  'wsColor.glass': 'Transparency',
+  'wsColor.grain': 'Grain',
   'wsColor.presets': 'Ready colors',
   'wsColor.done': 'Done',
   'ws.icon': 'Icon…',

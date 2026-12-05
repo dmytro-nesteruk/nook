@@ -23,7 +23,7 @@ body,
 
 body {
   color: var(--fg);
-  background: #121116;
+  background: transparent; /* the background is App.svelte's (lib/theme.ts): it may be see-through */
   user-select: none;
 }
 

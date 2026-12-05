@@ -13,6 +13,8 @@ export const uk: Messages = {
   'wsColor.add': 'Додати колір (градієнт)',
   'wsColor.remove': 'Прибрати цей колір',
   'wsColor.tint': 'Інтенсивність',
+  'wsColor.glass': 'Прозорість',
+  'wsColor.grain': 'Зернистість',
   'wsColor.presets': 'Готові кольори',
   'wsColor.done': 'Готово',
   'ws.icon': 'Іконка…',

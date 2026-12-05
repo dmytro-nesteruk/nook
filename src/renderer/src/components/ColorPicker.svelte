@@ -1,10 +1,18 @@
 <script lang="ts">
   // The space's color picker, as in Arc: under the space's header ("Color…" in the space's menu).
-  // Up to 3 dots on a color wheel (more than one: the window background becomes a gradient), the tint
-  // and the preset colors. Changes show live: they go to the main process at most once a frame.
+  // Up to 3 dots on a color wheel (more than one: the window background becomes a gradient), the tint,
+  // transparency, grain and the preset colors. Changes show live: they go to the main process at most once a frame.
   import { onMount, untrack } from 'svelte'
 
-  import { COLORS, MAX_COLORS, TINT_DEFAULT, TINT_MAX, TINT_MIN, type Workspace } from '../../../shared/types'
+  import {
+    COLORS,
+    GLASS_MAX,
+    MAX_COLORS,
+    TINT_DEFAULT,
+    TINT_MAX,
+    TINT_MIN,
+    type Workspace,
+  } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import { hexToHs, hslToHex } from '../lib/theme'
@@ -19,6 +27,8 @@
   // Local copies: the wheel follows the mouse at once, the main process catches up.
   let colors = $state<string[]>(untrack(() => (ws.colors && ws.colors.length > 1 ? [...ws.colors] : [ws.color])))
   let tint = $state(untrack(() => ws.tint ?? TINT_DEFAULT))
+  let glass = $state(untrack(() => ws.glass ?? 0))
+  let grain = $state(untrack(() => ws.grain ?? 0))
   let selected = $state(0)
   let dragging = $state(false)
   let root = $state<HTMLDivElement>()
@@ -38,7 +48,7 @@
     queued = true
     requestAnimationFrame(() => {
       queued = false
-      cmd({ type: 'setWorkspaceTheme', id: ws.id, colors: [...colors], tint })
+      cmd({ type: 'setWorkspaceTheme', id: ws.id, colors: [...colors], tint, glass, grain })
     })
   }
 
@@ -167,6 +177,16 @@
   <label class="row tint">
     <span class="label">{t('wsColor.tint')}</span>
     <input type="range" min={TINT_MIN} max={TINT_MAX} step="0.01" bind:value={tint} oninput={send} />
+  </label>
+  {#if app.s?.canGlass}
+    <label class="row tint">
+      <span class="label">{t('wsColor.glass')}</span>
+      <input type="range" min="0" max={GLASS_MAX} step="0.01" bind:value={glass} oninput={send} />
+    </label>
+  {/if}
+  <label class="row tint">
+    <span class="label">{t('wsColor.grain')}</span>
+    <input type="range" min="0" max="1" step="0.01" bind:value={grain} oninput={send} />
   </label>
 
   <div class="presets" role="group" aria-label={t('wsColor.presets')}>

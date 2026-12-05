@@ -71,6 +71,13 @@ export interface Workspace {
   colors?: string[]
   /** How strongly the color tints the window background (TINT_MIN..TINT_MAX); none: TINT_DEFAULT. */
   tint?: number
+  /**
+   * How see-through the window background is (0..GLASS_MAX): the desktop shows through it, blurred by
+   * the system (Windows 11: acrylic, macOS: vibrancy). None: opaque.
+   */
+  glass?: number
+  /** Film grain over the window background (0..1). None: smooth. */
+  grain?: number
   /** Icon (SPACE_ICONS in space-icons.ts); none: the first letter of the name. */
   icon?: SpaceIcon
   /** Folders of the pinned section. */
@@ -155,6 +162,8 @@ export interface UiState {
   sidebarWidth: number
   /** The system asks for less motion: the sidebar doesn't slide. */
   reducedMotion: boolean
+  /** The system can blur what is behind the window (Windows 11 22H2+, macOS): the transparency slider. */
+  canGlass: boolean
   /** The sidebar is temporarily shown even though it is hidden. */
   peek: boolean
   workspaces: Workspace[]
@@ -317,7 +326,7 @@ export type Command =
   /** null: no icon (the first letter of the name). */
   | { type: 'setWorkspaceIcon'; id: string; icon: string | null }
   /** The color picker: 1–3 colors (more than one: a gradient) and the tint. */
-  | { type: 'setWorkspaceTheme'; id: string; colors: string[]; tint: number }
+  | { type: 'setWorkspaceTheme'; id: string; colors: string[]; tint: number; glass: number; grain: number }
   | { type: 'workspaceMenu'; id: string }
   | { type: 'shieldMenu' }
   | { type: 'permissionDecision'; id: string; allow: boolean; remember: boolean }
@@ -433,6 +442,8 @@ export const MAX_COLORS = 3
 export const TINT_DEFAULT = 0.26
 export const TINT_MIN = 0.1
 export const TINT_MAX = 0.6
+/** The most transparent a space's background may get: the sidebar's text must still read. */
+export const GLASS_MAX = 0.7
 
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 

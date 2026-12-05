@@ -32,6 +32,7 @@ import { type SpaceIcon, isSpaceIcon } from '../shared/space-icons'
 import {
   COLORS,
   DNS_PROVIDERS,
+  GLASS_MAX,
   MAX_COLORS,
   PERMISSION_KEYS,
   SIDEBAR_MAX,
@@ -75,6 +76,7 @@ import { Extensions } from './extensions'
 import { fetchFavicon } from './favicon'
 import { Finder } from './find'
 import { contentsOf, folderTree, normalizeFolders, placePinned } from './folders'
+import { BASE_BG, canGlass, setGlass } from './glass'
 import { HTTPS_TIMEOUT_MS, allowHttp, failNextRequest, wasUpgraded } from './https'
 import { currentLang, setLanguage, systemLang, tr } from './i18n'
 import { buildAppMenu } from './menus'
@@ -142,20 +144,35 @@ function clampSidebar(v: unknown): number {
   return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, v)))
 }
 
+/** A number within limits; anything else: none. */
+function clampNum(v: unknown, min: number, max: number): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined
+}
+
 /**
- * A space's gradient and tint as saved: only valid colors, at most MAX_COLORS, the first one
- * the space's color; fewer than two colors is no gradient. The tint within its limits.
+ * A space's look as saved: only valid colors, at most MAX_COLORS, the first one the space's color
+ * (fewer than two colors is no gradient); tint, glass and grain within their limits. A value equal
+ * to the default isn't kept.
  */
-function sanitizeTheme(w: { color?: unknown; colors?: unknown; tint?: unknown }): Pick<Workspace, 'colors' | 'tint'> {
-  const out: Pick<Workspace, 'colors' | 'tint'> = {}
+function sanitizeTheme(w: {
+  color?: unknown
+  colors?: unknown
+  tint?: unknown
+  glass?: unknown
+  grain?: unknown
+}): Pick<Workspace, 'colors' | 'tint' | 'glass' | 'grain'> {
+  const out: Pick<Workspace, 'colors' | 'tint' | 'glass' | 'grain'> = {}
   const color = isHexColor(w.color) ? w.color : COLORS[0].value
   if (Array.isArray(w.colors)) {
     const colors = w.colors.filter(isHexColor).slice(0, MAX_COLORS)
     if (colors.length > 1) out.colors = [color, ...colors.slice(1)]
   }
-  if (typeof w.tint === 'number' && Number.isFinite(w.tint)) {
-    out.tint = Math.min(TINT_MAX, Math.max(TINT_MIN, w.tint))
-  }
+  const tint = clampNum(w.tint, TINT_MIN, TINT_MAX)
+  if (tint !== undefined && tint !== TINT_DEFAULT) out.tint = tint
+  const glass = clampNum(w.glass, 0, GLASS_MAX)
+  if (glass) out.glass = glass
+  const grain = clampNum(w.grain, 0, 1)
+  if (grain) out.grain = grain
   return out
 }
 
@@ -444,7 +461,7 @@ export class Browser {
       titleBarStyle: 'hidden',
       // macOS: the system "traffic lights" sit in the sidebar's top row (TitleBar.svelte leaves room for them).
       trafficLightPosition: { x: 16, y: 16 },
-      backgroundColor: '#121116',
+      backgroundColor: BASE_BG,
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         sandbox: true,
@@ -849,11 +866,13 @@ export class Browser {
     const wc = this.activeContents()
     const ws = this.activeWs()
     const activeTab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    setGlass(win, !!ws.glass)
     const s: UiState = {
       activeWorkspaceId: this.state.activeWorkspaceId,
       sidebarHidden: this.state.sidebarHidden,
       sidebarWidth: this.state.sidebarWidth,
       reducedMotion: reducedMotion(),
+      canGlass,
       peek: this.peek,
       workspaces: this.state.workspaces,
       prompts: [...this.prompts.values()].map((p) => p.prompt),
@@ -975,7 +994,7 @@ export class Browser {
         if (isStr(c.id) && (c.icon === null || isSpaceIcon(c.icon))) this.setWorkspaceIcon(c.id, c.icon)
         return
       case 'setWorkspaceTheme':
-        if (isStr(c.id) && Array.isArray(c.colors)) this.setWorkspaceTheme(c.id, c.colors, c.tint)
+        if (isStr(c.id) && Array.isArray(c.colors)) this.setWorkspaceTheme(c.id, c)
         return
       case 'workspaceMenu':
         if (isStr(c.id)) this.workspaceMenu(c.id)
@@ -1754,16 +1773,19 @@ export class Browser {
   }
 
   /** The color picker: called live while a color is dragged, so no menus are rebuilt here. */
-  private setWorkspaceTheme(id: string, colors: unknown[], tint: unknown): void {
+  private setWorkspaceTheme(
+    id: string,
+    theme: { colors: unknown[]; tint?: unknown; glass?: unknown; grain?: unknown },
+  ): void {
     const ws = this.state.workspaces.find((w) => w.id === id)
-    const first = colors.find(isHexColor)
+    const first = theme.colors.find(isHexColor)
     if (!ws || !first) return
     ws.color = first
-    const theme = sanitizeTheme({ color: first, colors, tint })
-    if (theme.colors) ws.colors = theme.colors
-    else delete ws.colors
-    if (theme.tint !== undefined && theme.tint !== TINT_DEFAULT) ws.tint = theme.tint
-    else delete ws.tint
+    delete ws.colors
+    delete ws.tint
+    delete ws.glass
+    delete ws.grain
+    Object.assign(ws, sanitizeTheme({ ...theme, color: first }))
     this.changed()
     this.pushMinis()
   }

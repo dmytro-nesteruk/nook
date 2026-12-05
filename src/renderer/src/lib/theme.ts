@@ -1,5 +1,5 @@
 // A space's colors in the interface: the window background (a plain tint or an Arc-style gradient),
-// the swatch in the space bar, and the color wheel's coordinates.
+// grain and glass, the swatch in the space bar, and the color wheel's coordinates.
 import { TINT_DEFAULT, type Workspace } from '../../../shared/types'
 
 /** The window's dark base that the space's colors tint. */
@@ -7,11 +7,40 @@ const BASE = '#121116'
 
 const colorsOf = (ws: Workspace): string[] => (ws.colors && ws.colors.length > 1 ? ws.colors : [ws.color])
 
-/** The window background: the color mixed into the dark base; with several colors, a diagonal gradient. */
+/** The noise tile's size (px) and how opaque its specks get at full grain. */
+const GRAIN_TILE = 160
+const GRAIN_ALPHA = 0.5
+
+/**
+ * Film grain: fractal noise as white specks over transparency, an SVG tile repeated over the background.
+ * Only the noise's bright half shows (its alpha grows from the middle gray), so the specks stay crisp.
+ */
+function grainTile(amount: number): string {
+  const a = amount * GRAIN_ALPHA
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${GRAIN_TILE}" height="${GRAIN_TILE}">` +
+    `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/>` +
+    `<feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  ${(4 * a).toFixed(3)} 0 0 0 ${(-2 * a).toFixed(3)}"/></filter>` +
+    `<rect width="100%" height="100%" filter="url(#n)"/></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 0 / ${GRAIN_TILE}px ${GRAIN_TILE}px`
+}
+
+/**
+ * The window background: the color mixed into the dark base; with several colors, a diagonal
+ * gradient. Glass: that much of it is see-through (the system blurs the desktop under it). Grain: a
+ * layer of noise on top.
+ */
 export function background(ws: Workspace): string {
   const pct = Math.round((ws.tint ?? TINT_DEFAULT) * 100)
-  const mixed = colorsOf(ws).map((c) => `color-mix(in oklab, ${c} ${pct}%, ${BASE})`)
-  return mixed.length === 1 ? mixed[0] : `linear-gradient(135deg, ${mixed.join(', ')})`
+  const opaque = Math.round((1 - (ws.glass ?? 0)) * 100)
+  const mixed = colorsOf(ws).map((c) => {
+    const tinted = `color-mix(in oklab, ${c} ${pct}%, ${BASE})`
+    return opaque < 100 ? `color-mix(in oklab, ${tinted} ${opaque}%, transparent)` : tinted
+  })
+  if (mixed.length === 1 && !ws.grain) return mixed[0]
+  // Under the grain layer a plain color goes as a one-color gradient (a color may only be the last layer, alone).
+  const fill = `linear-gradient(135deg, ${mixed.length === 1 ? `${mixed[0]}, ${mixed[0]}` : mixed.join(', ')})`
+  return ws.grain ? `${grainTile(ws.grain)}, ${fill}` : fill
 }
 
 /**
