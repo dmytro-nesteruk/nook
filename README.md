@@ -31,19 +31,19 @@ Releases are published on GitHub in [dmytro-nesteruk/nook](https://github.com/dm
 (the `publish` section in `electron-builder.yml`). Builds made before this section was added
 don't look for updates: they need to be reinstalled once.
 
-Publishing requires signing in to the GitHub CLI (once, via the browser):
-
-```powershell
-winget install GitHub.cli
-gh auth login --web --git-protocol https
-```
+Publishing needs a GitHub token in `GH_TOKEN`. The one Git already uses for `git push`
+(Git Credential Manager) will do; it is set only in the current terminal window, not written anywhere.
 
 Each release (from `main`, with everything committed and pushed):
 
 ```powershell
-$env:GH_TOKEN = gh auth token   # only in this terminal window, not written to the project
+$env:GH_TOKEN = ("protocol=https`nhost=github.com`n`n" | git credential fill | Select-String '^password=').Line.Substring(9)
 pnpm release                    # asks for confirmation at every step
 ```
+
+If GitHub rejects that token, create a fine-grained token (GitHub → Settings → Developer settings →
+Fine-grained tokens) for the `nook` repository with "Contents: Read and write" and set
+`$env:GH_TOKEN = '<token>'` instead.
 
 `pnpm release` ([release-it](https://github.com/release-it/release-it), `.release-it.json`):
 
