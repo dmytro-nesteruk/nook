@@ -114,6 +114,7 @@ aren't imported. The format isn't documented: `src/main/arc-import.ts` skips wha
   rest of Google included, sees the usual User-Agent. See `src/main/google-signin.ts`.
 - macOS: passkeys (iCloud Keychain, Touch ID) need an Apple-signed app, so Nook fails passkey
   requests at once (`src/preload/site.ts`) and sites offer another way to sign in instead of hanging.
+  Not on `accounts.google.com`: Google notices the replaced function and refuses sign-in.
 - Update check — a request to GitHub every 6 hours; nothing is downloaded without "Update".
 - Permissions (camera, microphone, geolocation, notifications) are denied by default.
 - WebRTC doesn't expose local IP addresses; spell checking (which contacts Google) is disabled.

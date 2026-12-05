@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import type { Session } from 'electron'
 
 import { enableAdblock, filterHeaders, filterRequest } from './adblock'
-import { isGoogleSignIn, signInHeaders } from './google-signin'
+import { SIGN_IN_MATCHES, isGoogleSignIn, signInHeaders } from './google-signin'
 import { failFast, httpsUpgrade } from './https'
 
 const hardened = new WeakSet<Session>()
@@ -47,8 +47,14 @@ export function harden(ses: Session): void {
   // The blocker's cosmetic filters (a preload script in pages).
   enableAdblock(ses)
 
-  // macOS: passkey requests fail at once instead of hanging (see preload/site.ts).
+  // macOS: passkey requests fail at once instead of hanging (see preload/site.ts). Not on Google's
+  // sign-in pages: Google notices the replaced navigator.credentials and refuses sign-in ("This browser
+  // or app may not be secure"); a passkey request there has its own "Try another way".
   if (process.platform === 'darwin') {
-    ses.registerPreloadScript({ type: 'frame', filePath: join(__dirname, '../preload/site.js') })
+    ses.registerPreloadScript({
+      type: 'frame',
+      filePath: join(__dirname, '../preload/site.js'),
+      excludeMatches: SIGN_IN_MATCHES,
+    })
   }
 }

@@ -6,6 +6,9 @@
 
 const SIGN_IN_HOSTS = new Set(['accounts.google.com'])
 
+/** URL patterns of the sign-in pages (for registerPreloadScript's excludeMatches). */
+export const SIGN_IN_MATCHES = [...SIGN_IN_HOSTS].map((h) => `https://${h}/*`)
+
 export function isGoogleSignIn(url: string): boolean {
   try {
     const u = new URL(url)
