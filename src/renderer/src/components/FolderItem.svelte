@@ -4,6 +4,7 @@
   import { tick } from 'svelte'
 
   import type { Folder } from '../../../shared/types'
+  import { folding } from '../lib/fold'
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
@@ -13,6 +14,12 @@
   let editing = $state(false)
   let draft = $state('')
   let input = $state<HTMLInputElement>()
+
+  function toggle(): void {
+    if (editing) return
+    folding()
+    cmd({ type: 'folderToggle', id: folder.id })
+  }
 
   // A new folder (or "Rename" in its menu): the main process asks to edit the name.
   $effect(() => {
@@ -60,8 +67,8 @@
   role="button"
   tabindex="-1"
   aria-expanded={!folder.collapsed}
-  onclick={() => !editing && cmd({ type: 'folderToggle', id: folder.id })}
-  onkeydown={(e) => e.key === 'Enter' && !editing && cmd({ type: 'folderToggle', id: folder.id })}
+  onclick={toggle}
+  onkeydown={(e) => e.key === 'Enter' && toggle()}
   ondblclick={(e) => {
     e.stopPropagation()
     start()

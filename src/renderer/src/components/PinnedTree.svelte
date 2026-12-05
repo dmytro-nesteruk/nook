@@ -4,6 +4,7 @@
   // Drag and drop: a tab or folder goes before/after a row or into a folder; a regular tab dragged here
   // becomes pinned.
   import type { Folder, Tab, UiState, Workspace } from '../../../shared/types'
+  import { fold } from '../lib/fold'
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import FolderItem from './FolderItem.svelte'
@@ -46,10 +47,11 @@
         out.push({ key: id, id, depth, parentId: parent, folder, count: countTabs(id) })
         if (!folder.collapsed) walk(id, depth + 1)
         else if (ws.activeTabId && pinned.has(ws.activeTabId) && inside(ws.activeTabId, id)) {
-          // As in Arc: the active tab stays visible under its closed folder.
+          // As in Arc: the active tab stays visible under its closed folder. The same key as when the folder
+          // is open (it is shown only once either way): the row stays in place instead of sliding out and in.
           const tab = pinned.get(ws.activeTabId)
           out.push({
-            key: `${id}:active`,
+            key: ws.activeTabId,
             id: ws.activeTabId,
             depth: depth + 1,
             parentId: parentOf(ws.activeTabId),
@@ -165,6 +167,7 @@
       class:mark-into={mark === 'into'}
       role="treeitem"
       aria-selected={row.id === ws.activeTabId}
+      transition:fold
     >
       {#if row.folder}
         <FolderItem folder={row.folder} count={row.count} />
