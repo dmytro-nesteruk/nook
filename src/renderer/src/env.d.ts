@@ -18,6 +18,7 @@ declare global {
       on(channel: 'state', fn: (state: UiState) => void): void
       on(channel: 'focus-address', fn: (mode: AddressMode) => void): void
       on(channel: 'start-rename', fn: (workspaceId: string) => void): void
+      on(channel: 'icon-picker', fn: (workspaceId: string) => void): void
       on(channel: 'overlay', fn: (state: OverlayMessage) => void): void
       on(channel: 'settings', fn: (state: SettingsState) => void): void
       on(channel: 'mini', fn: (state: MiniState) => void): void

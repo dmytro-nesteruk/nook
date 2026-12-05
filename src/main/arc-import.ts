@@ -11,6 +11,7 @@
 //   container, data.splitView — a split view (its tabs are imported as separate tabs); the rest
 //   (notes, easels…) is skipped.
 // Anything unexpected is skipped rather than failing the whole import.
+import type { SpaceIcon } from '../shared/space-icons'
 import { type ArcSpaceSummary, COLORS, type Folder, type Tab, type Workspace } from '../shared/types'
 
 export type ArcNode =
@@ -21,11 +22,169 @@ export interface ArcSpace {
   title: string
   /** The space's color as #rrggbb, if found. */
   color: string | null
+  /** The nearest of Nook's icons to the space's Arc icon or emoji, if there is one. */
+  icon: SpaceIcon | null
   pinned: ArcNode[]
   unpinned: ArcNode[]
 }
 
 type Json = Record<string, unknown>
+
+/**
+ * Arc's own icon names (iconType.icon: "code", "fileTrayFull", "apps"…) by the words in them,
+ * in this order: the first match wins.
+ */
+const ARC_ICON_WORDS: [RegExp, SpaceIcon][] = [
+  [/house|home/, 'home'],
+  [/briefcase|work|business/, 'briefcase'],
+  [/person|user|profile/, 'user'],
+  [/terminal|console/, 'terminal'],
+  [/code|curlybraces|developer/, 'code'],
+  [/graduation|school|study/, 'graduation'],
+  [/book|library/, 'book'],
+  [/flask|lab|science|atom/, 'flask'],
+  [/pencil|pen|edit|write/, 'pen'],
+  [/paint|palette|brush|design/, 'palette'],
+  [/camera|photo/, 'camera'],
+  [/film|movie|tv|video|play/, 'film'],
+  [/headphone/, 'headphones'],
+  [/music|note|song/, 'music'],
+  [/game|controller/, 'game'],
+  [/news|paper/, 'news'],
+  [/bubble|chat|message/, 'chat'],
+  [/envelope|mail|inbox/, 'mail'],
+  [/calendar/, 'calendar'],
+  [/chart|graph|stats/, 'chart'],
+  [/wallet|creditcard|card|dollar|money|bank|finance/, 'wallet'],
+  [/cart/, 'cart'],
+  [/bag|shop/, 'bag'],
+  [/plane|travel|flight/, 'plane'],
+  [/map|location|pin/, 'map'],
+  [/globe|world|earth|web/, 'globe'],
+  [/car/, 'car'],
+  [/cup|coffee|mug|tea/, 'coffee'],
+  [/dumbbell|fitness|sport|gym|figure/, 'fitness'],
+  [/heart/, 'heart'],
+  [/leaf|plant|tree|nature/, 'leaf'],
+  [/sun/, 'sun'],
+  [/moon|night/, 'moon'],
+  [/cloud/, 'cloud'],
+  [/star|sparkle/, 'star'],
+  [/bolt|lightning|zap/, 'bolt'],
+  [/rocket/, 'rocket'],
+  [/flag/, 'flag'],
+  [/bookmark/, 'bookmark'],
+  [/lock|key|shield/, 'lock'],
+  [/tray|archive|box|folder|file/, 'tray'],
+  [/apps|grid|square/, 'apps'],
+]
+
+/** Common emoji (iconType.emoji_v2) and the Nook icon nearest in meaning. */
+const ARC_EMOJI: Record<string, SpaceIcon> = {
+  '🏠': 'home',
+  '🏡': 'home',
+  '💼': 'briefcase',
+  '👤': 'user',
+  '🙂': 'user',
+  '😀': 'user',
+  '💻': 'code',
+  '🖥️': 'terminal',
+  '⌨️': 'terminal',
+  '📚': 'book',
+  '📖': 'book',
+  '📕': 'book',
+  '🎓': 'graduation',
+  '🧪': 'flask',
+  '🔬': 'flask',
+  '✏️': 'pen',
+  '📝': 'pen',
+  '🖊️': 'pen',
+  '🎨': 'palette',
+  '📷': 'camera',
+  '📸': 'camera',
+  '🎬': 'film',
+  '🍿': 'film',
+  '📺': 'film',
+  '🎵': 'music',
+  '🎶': 'music',
+  '🎧': 'headphones',
+  '🎮': 'game',
+  '🕹️': 'game',
+  '📰': 'news',
+  '💬': 'chat',
+  '🗨️': 'chat',
+  '✉️': 'mail',
+  '📧': 'mail',
+  '📅': 'calendar',
+  '🗓️': 'calendar',
+  '📈': 'chart',
+  '📊': 'chart',
+  '💰': 'wallet',
+  '💵': 'wallet',
+  '💳': 'wallet',
+  '🏦': 'wallet',
+  '🛒': 'cart',
+  '🛍️': 'bag',
+  '✈️': 'plane',
+  '🧳': 'plane',
+  '🗺️': 'map',
+  '📍': 'map',
+  '🌍': 'globe',
+  '🌎': 'globe',
+  '🌏': 'globe',
+  '🌐': 'globe',
+  '🚗': 'car',
+  '🚘': 'car',
+  '🚙': 'car',
+  '🚕': 'car',
+  '🏎️': 'car',
+  '☕': 'coffee',
+  '🍵': 'coffee',
+  '🏋️': 'fitness',
+  '💪': 'fitness',
+  '⚽': 'fitness',
+  '❤️': 'heart',
+  '💜': 'heart',
+  '💙': 'heart',
+  '🌿': 'leaf',
+  '🌱': 'leaf',
+  '🍀': 'leaf',
+  '🌳': 'leaf',
+  '☀️': 'sun',
+  '🌞': 'sun',
+  '🌙': 'moon',
+  '☁️': 'cloud',
+  '⭐': 'star',
+  '🌟': 'star',
+  '✨': 'star',
+  '⚡': 'bolt',
+  '🔥': 'bolt',
+  '🚀': 'rocket',
+  '🚩': 'flag',
+  '🎏': 'flag',
+  '🏁': 'flag',
+  '🔖': 'bookmark',
+  '🔒': 'lock',
+  '🔐': 'lock',
+  '🔑': 'lock',
+  '📥': 'tray',
+  '🗂️': 'tray',
+  '📁': 'tray',
+  '📂': 'tray',
+  '📦': 'tray',
+}
+
+/** The space's Arc icon, as one of Nook's (null: none, or nothing close). */
+function spaceIcon(customInfo: unknown): SpaceIcon | null {
+  const type = isObj(customInfo) && isObj(customInfo.iconType) ? customInfo.iconType : null
+  if (!type) return null
+  const name = str(type.icon)?.toLowerCase()
+  if (name) return ARC_ICON_WORDS.find(([re]) => re.test(name))?.[1] ?? null
+  const emoji = str(type.emoji_v2)
+  if (!emoji) return null
+  // With and without the emoji variation selector (U+FE0F): Arc may store either.
+  return ARC_EMOJI[emoji] ?? ARC_EMOJI[emoji.replace(/️/g, '')] ?? ARC_EMOJI[emoji + '️'] ?? null
+}
 
 const MAX_TABS = 2000
 const MAX_DEPTH = 32
@@ -190,6 +349,7 @@ export function parseArc(raw: unknown): ArcSpace[] {
       id,
       title: (str(space.title) ?? `Arc ${out.length + 1}`).slice(0, 40),
       color: spaceColor(space.customInfo),
+      icon: spaceIcon(space.customInfo),
       pinned: nodes(kids(pinned), seen, 0),
       // Open tabs aren't foldered in Arc: anything nested there is flattened.
       unpinned: flatten(nodes(kids(unpinned), seen, 0)),
@@ -271,5 +431,6 @@ export function toWorkspace(space: ArcSpace, color: string, withUnpinned: boolea
     splits: [],
     folders,
     pinnedOrder,
+    ...(space.icon ? { icon: space.icon } : {}),
   }
 }

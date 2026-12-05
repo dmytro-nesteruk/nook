@@ -28,6 +28,7 @@ import type {
 
 import { type LangSetting, isLangSetting } from '../shared/i18n'
 import { formatKeys } from '../shared/keys'
+import { type SpaceIcon, isSpaceIcon } from '../shared/space-icons'
 import {
   COLORS,
   DNS_PROVIDERS,
@@ -227,6 +228,7 @@ function sanitize(raw: Json): PersistedState {
             }))
         : [],
       pinnedOrder: Array.isArray(w.pinnedOrder) ? w.pinnedOrder.filter(isStr) : [],
+      ...(isSpaceIcon(w.icon) ? { icon: w.icon } : {}),
       tabs: Array.isArray(w.tabs)
         ? w.tabs
             .filter((t: Json) => t && isStr(t.id) && isStr(t.url))
@@ -945,6 +947,9 @@ export class Browser {
         return c.temporary ? this.addTempWorkspace() : this.addWorkspace()
       case 'renameWorkspace':
         if (isStr(c.id) && isStr(c.name)) this.renameWorkspace(c.id, c.name)
+        return
+      case 'setWorkspaceIcon':
+        if (isStr(c.id) && (c.icon === null || isSpaceIcon(c.icon))) this.setWorkspaceIcon(c.id, c.icon)
         return
       case 'workspaceMenu':
         if (isStr(c.id)) this.workspaceMenu(c.id)
@@ -1722,6 +1727,15 @@ export class Browser {
     this.win.webContents.send('start-rename', ws.id)
   }
 
+  private setWorkspaceIcon(id: string, icon: SpaceIcon | null): void {
+    const ws = this.state.workspaces.find((w) => w.id === id)
+    if (!ws || ws.temporary) return
+    if (icon) ws.icon = icon
+    else delete ws.icon
+    this.changed()
+    this.pushMinis()
+  }
+
   private renameWorkspace(id: string, name: string): void {
     const ws = this.state.workspaces.find((w) => w.id === id)
     const clean = name.trim().slice(0, 40)
@@ -2303,6 +2317,20 @@ export class Browser {
           this.win?.webContents.send('start-rename', id)
         },
       },
+      // The temporary space always has its ghost.
+      ...(ws.temporary
+        ? []
+        : [
+            {
+              label: tr('ws.icon'),
+              click: () => {
+                this.switchWorkspace(id)
+                this.win?.webContents.focus()
+                this.sendState()
+                this.win?.webContents.send('icon-picker', id)
+              },
+            },
+          ]),
       {
         label: tr('ws.color'),
         submenu: COLORS.map((c) => ({

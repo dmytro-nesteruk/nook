@@ -4,6 +4,7 @@
   import type { Workspace } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
+  import SpaceGlyph from './SpaceGlyph.svelte'
 
   let { ws, hasTabs }: { ws: Workspace; hasTabs: boolean } = $props()
 
@@ -44,7 +45,25 @@
 </script>
 
 <div class="header">
-  <span class="dot" style:background={ws.color}></span>
+  {#if ws.temporary}
+    <span class="dot" style:background={ws.color}></span>
+  {:else}
+    <!-- The space's icon (or its color dot): opens the icon picker under the header. -->
+    <button
+      class="glyph"
+      class:open={app.iconPicker === ws.id}
+      style:color={ws.color}
+      data-icon-toggle
+      title={t('wsIcon.change')}
+      onclick={() => (app.iconPicker = app.iconPicker === ws.id ? null : ws.id)}
+    >
+      {#if ws.icon}
+        <SpaceGlyph {ws} size={15} />
+      {:else}
+        <span class="dot" style:background={ws.color}></span>
+      {/if}
+    </button>
+  {/if}
   {#if editing}
     <input bind:this={input} bind:value={draft} onblur={commit} {onkeydown} maxlength="40" spellcheck="false" />
   {:else}
@@ -75,6 +94,24 @@
     height: 28px;
     padding: 0 6px;
     margin-bottom: 4px;
+  }
+
+  .glyph {
+    width: 22px;
+    height: 22px;
+    margin: 0 -7px 0 -7px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+  }
+
+  .glyph:hover,
+  .glyph.open {
+    background: var(--hover);
   }
 
   .dot {

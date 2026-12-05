@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { UiState } from '../../../shared/types'
-  import { firstGrapheme } from '../lib/format'
   import { t } from '../lib/i18n.svelte'
   import { keys } from '../lib/platform'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
+  import SpaceGlyph from './SpaceGlyph.svelte'
 
   let { s }: { s: UiState } = $props()
 </script>
@@ -32,7 +32,7 @@
           cmd({ type: 'workspaceMenu', id: w.id })
         }}
       >
-        {#if w.temporary}<Icon name="ghost" size={14} />{:else}{firstGrapheme(w.name)}{/if}
+        <SpaceGlyph ws={w} />
       </button>
     {/each}
     <button class="add" title={t('wsBar.newSpace')} onclick={() => cmd({ type: 'addWorkspace' })}>

@@ -1,5 +1,6 @@
 // Types shared between the main process and the UI.
 import type { Lang, LangSetting, MessageKey } from './i18n'
+import type { SpaceIcon } from './space-icons'
 
 export interface Tab {
   id: string
@@ -63,6 +64,8 @@ export interface Workspace {
   permissions: Record<string, SitePermissions>
   /** Split views: groups of tabs shown side by side. */
   splits: Split[]
+  /** Icon (SPACE_ICONS in space-icons.ts); none: the first letter of the name. */
+  icon?: SpaceIcon
   /** Folders of the pinned section. */
   folders: Folder[]
   /** Order of folders and pinned tabs among their siblings (folders.ts). */
@@ -304,6 +307,8 @@ export type Command =
   | { type: 'switchWorkspace'; id: string }
   | { type: 'addWorkspace'; temporary?: boolean }
   | { type: 'renameWorkspace'; id: string; name: string }
+  /** null: no icon (the first letter of the name). */
+  | { type: 'setWorkspaceIcon'; id: string; icon: string | null }
   | { type: 'workspaceMenu'; id: string }
   | { type: 'shieldMenu' }
   | { type: 'permissionDecision'; id: string; allow: boolean; remember: boolean }

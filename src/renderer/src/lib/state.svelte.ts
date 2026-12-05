@@ -11,6 +11,8 @@ export const app = $state({
   focusRequest: null as AddressMode | null,
   /** request to start renaming a space */
   renameRequest: null as string | null,
+  /** the space whose icon picker is open (under the space's header) */
+  iconPicker: null as string | null,
   /** the sidebar width while its edge is dragged (until the main process confirms it) */
   sidebarWidth: null as number | null,
 })
@@ -24,6 +26,9 @@ window.nook.on('focus-address', (mode) => {
 })
 window.nook.on('start-rename', (id) => {
   app.renameRequest = id
+})
+window.nook.on('icon-picker', (id) => {
+  app.iconPicker = id
 })
 
 export const cmd = (command: Command): void => window.nook.cmd(command)

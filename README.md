@@ -105,7 +105,8 @@ a separate profile `Nook Dev` next to it, so both can run at the same time.
 Settings → General → "Import from Arc": pick Arc's `StorableSidebar.json`
 (Windows: `%LOCALAPPDATA%\Packages\TheBrowserCompany.Arc_…\LocalCache\Local\Arc`,
 macOS: `~/Library/Application Support/Arc`). The chosen spaces become new spaces with their pinned tabs
-and folders (optionally the open tabs too); nothing existing changes. Passwords, history and cookies
+and folders (optionally the open tabs too), the nearest Nook color and icon (Arc's icons and common emoji
+are matched to Nook's line icons); nothing existing changes. Passwords, history and cookies
 aren't imported. The format isn't documented: `src/main/arc-import.ts` skips whatever it doesn't recognize.
 
 ## Privacy

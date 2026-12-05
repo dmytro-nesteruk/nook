@@ -5,6 +5,7 @@
   import AddressBar from './AddressBar.svelte'
   import Downloads from './Downloads.svelte'
   import Icon from './Icon.svelte'
+  import IconPicker from './IconPicker.svelte'
   import PermissionCard from './PermissionCard.svelte'
   import PinnedTree from './PinnedTree.svelte'
   import TabList from './TabList.svelte'
@@ -87,6 +88,9 @@
   {/if}
   <PermissionCard prompts={s.prompts.filter((p) => p.tabId === ws.activeTabId)} />
   <WorkspaceHeader {ws} hasTabs={tabs.length > 0} />
+  {#if app.iconPicker === ws.id && !ws.temporary}
+    <IconPicker {ws} />
+  {/if}
   <div class="scroll">
     <PinnedTree {ws} {s} />
     <div class="sep"></div>
