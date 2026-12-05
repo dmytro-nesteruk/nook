@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import type { UiState, Workspace } from '../../../shared/types'
   import { app, cmd } from '../lib/state.svelte'
   import AddressBar from './AddressBar.svelte'
@@ -44,7 +45,7 @@
     <div class="sep"></div>
     <button class="new-tab" onclick={() => (app.focusRequest = 'new')}>
       <Icon name="plus" size={14} />
-      Нова вкладка
+      {t('sidebar.newTab')}
     </button>
     <TabList {tabs} {ws} {s} pinned={false} />
   </div>

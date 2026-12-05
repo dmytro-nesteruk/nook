@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import type { DownloadInfo } from '../../../shared/types'
   import { formatBytes } from '../lib/format'
   import { cmd } from '../lib/state.svelte'
@@ -17,11 +18,11 @@
       case 'completed':
         return formatBytes(d.received)
       case 'cancelled':
-        return 'Скасовано'
+        return t('dl.cancelled')
       case 'interrupted':
-        return 'Перервано'
+        return t('dl.interrupted')
       default:
-        return d.total ? `${formatBytes(d.received)} з ${formatBytes(d.total)}` : formatBytes(d.received)
+        return d.total ? t('dl.progress', { received: formatBytes(d.received), total: formatBytes(d.total) }) : formatBytes(d.received)
     }
   }
 
@@ -30,13 +31,13 @@
 
 <section>
   <header>
-    <span class="title">Завантаження</span>
+    <span class="title">{t('dl.title')}</span>
     {#if hasFinished}
-      <button class="link" title="Прибрати завершені зі списку (файли лишаються)" onclick={() => cmd({ type: 'downloadsClear' })}>
-        Очистити
+      <button class="link" title={t('dl.clearTitle')} onclick={() => cmd({ type: 'downloadsClear' })}>
+        {t('dl.clear')}
       </button>
     {/if}
-    <button class="icon" title="Налаштування завантажень" onclick={() => cmd({ type: 'openSettings', section: 'downloads' })}>
+    <button class="icon" title={t('dl.settings')} onclick={() => cmd({ type: 'openSettings', section: 'downloads' })}>
       <Icon name="settings" size={13} />
     </button>
   </header>
@@ -44,7 +45,7 @@
     <div class="item" class:done={d.state === 'completed'} class:failed={d.state === 'cancelled' || d.state === 'interrupted'}>
       <button
         class="main"
-        title={d.state === 'completed' ? `Відкрити ${d.filename}` : d.filename}
+        title={d.state === 'completed' ? t('dl.open', { name: d.filename }) : d.filename}
         disabled={d.state !== 'completed'}
         onclick={() => act(d, 'open')}
       >
@@ -55,9 +56,9 @@
         </span>
       </button>
       {#if d.state === 'progressing'}
-        <button class="icon" title="Скасувати" onclick={() => act(d, 'cancel')}><Icon name="close" size={13} /></button>
+        <button class="icon" title={t('dl.cancel')} onclick={() => act(d, 'cancel')}><Icon name="close" size={13} /></button>
       {:else if d.state === 'completed'}
-        <button class="icon" title="Показати в папці" onclick={() => act(d, 'show')}><Icon name="folder" size={13} /></button>
+        <button class="icon" title={t('dl.show')} onclick={() => act(d, 'show')}><Icon name="folder" size={13} /></button>
       {/if}
       {#if d.state === 'progressing'}
         <div class="bar" class:unknown={!d.total}>
@@ -68,7 +69,7 @@
   {/each}
   {#if downloads.length > COLLAPSED}
     <button class="link more" onclick={() => (expanded = !expanded)}>
-      {expanded ? 'Згорнути' : `Ще ${downloads.length - COLLAPSED}`}
+      {expanded ? t('dl.collapse') : t('dl.more', { n: downloads.length - COLLAPSED })}
     </button>
   {/if}
 </section>

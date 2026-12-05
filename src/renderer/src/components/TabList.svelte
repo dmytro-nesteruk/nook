@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import type { Split, Tab, UiState, Workspace } from '../../../shared/types'
   import { app, cmd } from '../lib/state.svelte'
   import SplitItem from './SplitItem.svelte'
@@ -105,7 +106,7 @@
     {/if}
   {/each}
   {#if pinned && tabs.length === 0}
-    <div class="hint">Перетягніть вкладку сюди, щоб закріпити</div>
+    <div class="hint">{t('tabs.pinHint')}</div>
   {/if}
 </div>
 

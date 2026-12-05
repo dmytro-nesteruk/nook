@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { BrowserWindow, Menu, WebContentsView, app, clipboard, dialog, session, shell } from 'electron'
 import type { ContextMenuParams, MenuItem, MenuItemConstructorOptions, Rectangle, Session, WebContents } from 'electron'
-import { COLORS, DNS_PROVIDERS, PERMISSION_KEYS, permissionMessage } from '../shared/types'
+import { COLORS, DNS_PROVIDERS, PERMISSION_KEYS, permissionName } from '../shared/types'
 import type {
   AddressMode,
   Command,
@@ -454,7 +454,7 @@ export class Browser {
     const tabs: PaletteTab[] = this.state.workspaces.flatMap((ws) =>
       ws.tabs.map((t) => ({
         id: t.id,
-        title: t.title || t.url,
+        title: t.title || (t.url === 'about:blank' ? tr('tabs.newTab') : t.url),
         url: t.url,
         favicon: t.favicon,
         wsName: ws.name,
@@ -1494,10 +1494,9 @@ export class Browser {
         { type: 'separator' },
         { label: tr('shield.permissions'), enabled: false },
         ...keys.map((key) => {
-          const name = tr(permissionMessage(key))
           const state = tr(saved?.[key] === 'allow' ? 'shield.allowed' : 'shield.denied')
           return {
-            label: tr('shield.permission', { name: `${name[0].toUpperCase()}${name.slice(1)}`, state }),
+            label: tr('shield.permission', { name: tr(permissionName(key)), state }),
             click: () => this.resetPermission(ws, origin, key),
           }
         }),

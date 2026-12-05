@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { setLang } from './lib/i18n.svelte'
+  import { setLang, t } from './lib/i18n.svelte'
   import type { MiniState } from '../../shared/types'
   import Icon from './components/Icon.svelte'
 
@@ -71,10 +71,10 @@
 </script>
 
 <div class="bar">
-  <button class="icon" title="Назад (Alt+←)" disabled={!s?.canGoBack} onclick={() => cmd({ type: 'miniBack' })}>
+  <button class="icon" title={t('mini.back')} disabled={!s?.canGoBack} onclick={() => cmd({ type: 'miniBack' })}>
     <Icon name="back" size={16} />
   </button>
-  <button class="icon" title="Перезавантажити (Ctrl+R)" onclick={() => cmd({ type: 'miniReload' })}>
+  <button class="icon" title={t('mini.reload')} onclick={() => cmd({ type: 'miniReload' })}>
     <Icon name="reload" size={15} />
   </button>
 
@@ -82,7 +82,7 @@
     bind:this={input}
     class="address"
     spellcheck="false"
-    placeholder="Адреса або пошук"
+    placeholder={t('mini.placeholder')}
     title={s?.title || s?.url || ''}
     value={editing ? text : hostOf(s?.url ?? '')}
     oninput={(e) => (text = e.currentTarget.value)}
@@ -94,27 +94,27 @@
   <div class="spacer"></div>
 
   {#if s?.url}
-    <button class="icon" title={copied ? 'Скопійовано' : 'Копіювати посилання'} onclick={copy}>
+    <button class="icon" title={copied ? t('mini.copied') : t('mini.copyLink')} onclick={copy}>
       <Icon name={copied ? 'clipboard' : 'link'} size={15} />
     </button>
     <!-- Подвійна кнопка: основна частина — у простір вікна, ▾ — вибрати інший простір. -->
     <div class="split">
       <button
         class="space"
-        title="Відкрити вкладкою в просторі «{s.workspace.name}» (Ctrl+O)"
+        title={t('mini.toSpaceTitle', { name: s.workspace.name })}
         onclick={() => cmd({ type: 'miniToSpace' })}
       >
         <span class="dot" style:background={s.workspace.color}></span>
-        У простір
+        {t('mini.toSpace')}
         <Icon name="expand" size={13} />
       </button>
-      <button class="more" title="Вибрати простір" onclick={spaceMenu}>
+      <button class="more" title={t('mini.chooseSpace')} onclick={spaceMenu}>
         <Icon name="down" size={13} />
       </button>
     </div>
   {/if}
   <!-- Кнопка ✕ — остання, як у вікні налаштувань (зони перетягування йдуть у порядку документа). -->
-  <button class="close" title="Закрити (Ctrl+W)" onclick={() => cmd({ type: 'miniClose' })}>
+  <button class="close" title={t('mini.close')} onclick={() => cmd({ type: 'miniClose' })}>
     <Icon name="close" size={16} />
   </button>
 

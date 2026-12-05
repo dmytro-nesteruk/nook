@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { tick } from 'svelte'
   import type { OverlayState } from '../../../shared/types'
   import { buildItems, type PaletteItem } from '../lib/palette'
@@ -53,7 +54,7 @@
         bind:value={query}
         oninput={() => (selected = 0)}
         {onkeydown}
-        placeholder="Пошук вкладок і дій, адреса або запит"
+        placeholder={t('palette.placeholder')}
         spellcheck="false"
       />
     </div>

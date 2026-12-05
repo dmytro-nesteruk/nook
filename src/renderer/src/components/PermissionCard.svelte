@@ -27,7 +27,7 @@
   /** «камеру», «камеру і мікрофон», «а, б і в» */
   function joinList(items: string[]): string {
     if (items.length < 2) return items[0] ?? ''
-    return `${items.slice(0, -1).join(', ')} і ${items[items.length - 1]}`
+    return `${items.slice(0, -1).join(', ')} ${t('list.and')} ${items[items.length - 1]}`
   }
 
   function answer(allow: boolean): void {
@@ -38,23 +38,23 @@
 </script>
 
 {#if prompt}
-  <div class="card" role="alertdialog" aria-label={`${host} хоче ${what}`}>
+  <div class="card" role="alertdialog" aria-label={`${host} ${t('permCard.wants', { what })}`}>
     <div class="head">
       <span class="icons">
         {#each prompt.keys as key (key)}<Icon name={ICONS[key]} size={15} />{/each}
       </span>
       <b>{host}</b>
     </div>
-    <p>хоче {what}</p>
+    <p>{t('permCard.wants', { what })}</p>
     <label>
       <input type="checkbox" bind:checked={remember} />
-      Запам'ятати для цього простору
+      {t('permCard.remember')}
     </label>
     <div class="buttons">
-      <button class="deny" onclick={() => answer(false)}>Заборонити</button>
-      <button class="allow" onclick={() => answer(true)}>Дозволити</button>
+      <button class="deny" onclick={() => answer(false)}>{t('permCard.deny')}</button>
+      <button class="allow" onclick={() => answer(true)}>{t('permCard.allow')}</button>
     </div>
-    {#if prompts.length > 1}<div class="more">Ще запитів: {prompts.length - 1}</div>{/if}
+    {#if prompts.length > 1}<div class="more">{t('permCard.more', { n: prompts.length - 1 })}</div>{/if}
   </div>
 {/if}
 

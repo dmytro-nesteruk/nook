@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { tick } from 'svelte'
   import type { AddressMode, Tab, UiState } from '../../../shared/types'
   import { prettyUrl } from '../lib/format'
@@ -66,15 +67,15 @@
     {onblur}
     {onkeydown}
     spellcheck="false"
-    placeholder={focused && mode === 'new' ? 'Нова вкладка: пошук або адреса' : 'Пошук або адреса'}
+    placeholder={focused && mode === 'new' ? t('address.newTab') : t('address.placeholder')}
   />
   {#if showShield}
     <button
       class="shield"
       class:off={s.runtime.adblockOff}
       title={s.runtime.adblockOff
-        ? 'Блокування реклами на цьому сайті вимкнене'
-        : `Заблоковано реклами і трекерів: ${blockedCount}`}
+        ? t('address.adblockOff')
+        : t('address.blocked', { count: blockedCount })}
       onclick={() => cmd({ type: 'shieldMenu' })}
     >
       <Icon name={s.runtime.adblockOff ? 'shieldOff' : 'shield'} size={14} />

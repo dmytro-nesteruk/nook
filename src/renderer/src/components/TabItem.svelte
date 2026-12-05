@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import type { Tab } from '../../../shared/types'
   import { firstGrapheme, prettyUrl } from '../lib/format'
   import { app, cmd } from '../lib/state.svelte'
@@ -80,11 +81,11 @@
     {/if}
   </span>
   <span class="title">{title}</span>
-  {#if prompting && !active}<span class="dot" title="Сайт просить дозвіл"></span>{/if}
+  {#if prompting && !active}<span class="dot" title={t('tabItem.prompting')}></span>{/if}
   {#if !tab.pinned || loaded}
     <button
       class="x"
-      title={tab.pinned ? 'Вивантажити' : 'Закрити (Ctrl+W)'}
+      title={tab.pinned ? t('tabItem.unload') : t('tabItem.close')}
       onclick={(e) => {
         e.stopPropagation()
         close()

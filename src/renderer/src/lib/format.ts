@@ -1,6 +1,7 @@
+import { currentLang, t } from './i18n.svelte'
 /** Коротка адреса для показу: лише домен, як в Arc. */
 export function prettyUrl(url: string): string {
-  if (url === 'about:blank') return 'Нова вкладка'
+  if (url === 'about:blank') return t('tabs.newTab')
   try {
     const u = new URL(url)
     if (u.protocol === 'http:' || u.protocol === 'https:') return u.hostname.replace(/^www\./, '')
@@ -10,8 +11,7 @@ export function prettyUrl(url: string): string {
   return url
 }
 
-const UNITS = ['Б', 'КБ', 'МБ', 'ГБ']
-const number1 = new Intl.NumberFormat('uk', { maximumFractionDigits: 1 })
+const UNITS = ['unit.b', 'unit.kb', 'unit.mb', 'unit.gb'] as const
 
 /** Розмір файлу: «840 КБ», «2,1 МБ». */
 export function formatBytes(bytes: number): string {
@@ -21,7 +21,8 @@ export function formatBytes(bytes: number): string {
     value /= 1024
     unit++
   }
-  return `${number1.format(unit === 0 ? value : value >= 100 ? Math.round(value) : value)} ${UNITS[unit]}`
+  const number = new Intl.NumberFormat(currentLang(), { maximumFractionDigits: 1 })
+  return `${number.format(unit === 0 ? value : value >= 100 ? Math.round(value) : value)} ${t(UNITS[unit])}`
 }
 
 const segmenter = new Intl.Segmenter('uk', { granularity: 'grapheme' })

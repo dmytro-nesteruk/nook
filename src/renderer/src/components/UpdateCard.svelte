@@ -1,6 +1,7 @@
 <script lang="ts">
   // Картка «Доступна нова версія» над завантаженнями. Нічого не відбувається без «Оновити»:
   // тоді Nook завантажує версію й перезапускається в неї (вкладки й простори зберігаються).
+  import { t } from '../lib/i18n.svelte'
   import type { UpdateState } from '../../../shared/types'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
@@ -13,10 +14,10 @@
   <div class="row">
     <span class="icon"><Icon name="download" size={14} /></span>
     <span class="title">
-      {#if update.status === 'error'}Не вдалося оновити{:else}Nook {update.version}{/if}
+      {#if update.status === 'error'}{t('update.failed')}{:else}Nook {update.version}{/if}
     </span>
     {#if !busy}
-      <button class="close" title="Пізніше" onclick={() => cmd({ type: 'updateDismiss' })}>
+      <button class="close" title={t('update.later')} onclick={() => cmd({ type: 'updateDismiss' })}>
         <Icon name="close" size={12} />
       </button>
     {/if}
@@ -26,13 +27,13 @@
       <span class="bar"><span style:width="{update.percent}%"></span></span>
       <span class="sub">{update.percent}%</span>
     {:else if update.status === 'ready'}
-      <span class="sub grow">Перезапуск…</span>
+      <span class="sub grow">{t('update.restartingShort')}</span>
     {:else}
       <span class="sub grow" title={update.error ?? ''}>
-        {update.status === 'error' ? update.error : 'Вкладки лишаться'}
+        {update.status === 'error' ? update.error : t('update.tabsStay')}
       </span>
       <button class="go" onclick={() => cmd({ type: 'updateInstall' })}>
-        {update.status === 'error' ? 'Ще раз' : 'Оновити'}
+        {update.status === 'error' ? t('update.retry') : t('update.install')}
       </button>
     {/if}
   </div>

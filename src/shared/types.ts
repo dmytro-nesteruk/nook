@@ -21,6 +21,9 @@ export const PERMISSION_KEYS: readonly PermissionKey[] = ['camera', 'microphone'
 /** Translation key of a permission's name (perm.camera, …). */
 export const permissionMessage = (key: PermissionKey): MessageKey => `perm.${key}`
 
+/** Translation key of a permission's short name (permName.camera, …), e.g. for menus. */
+export const permissionName = (key: PermissionKey): MessageKey => `permName.${key}`
+
 /** Збережені рішення одного сайту. */
 export type SitePermissions = Partial<Record<PermissionKey, 'allow' | 'deny'>>
 

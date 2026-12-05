@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './lib/i18n.svelte'
   import { SPLIT_MIN_SHARE } from '../../shared/types'
   import { app, cmd } from './lib/state.svelte'
   import Sidebar from './components/Sidebar.svelte'
@@ -95,7 +96,7 @@
           style:height="{d.height}px"
           role="separator"
           aria-orientation="vertical"
-          title="Перетягніть, щоб змінити ширину; подвійний клік — порівну"
+          title={t('split.dividerTitle')}
           onpointerdown={(e) => down(e, d.i)}
           onpointermove={move}
           onpointerup={up}
@@ -106,8 +107,8 @@
       {#if !ws.activeTabId}
         <div class="empty">
           <div class="logo">Nook</div>
-          <p>У просторі «{ws.name}» нічого не відкрито</p>
-          <p class="hint"><kbd>Ctrl</kbd> + <kbd>T</kbd> нова вкладка</p>
+          <p>{t('app.emptySpace', { name: ws.name })}</p>
+          <p class="hint"><kbd>Ctrl</kbd> + <kbd>T</kbd> {t('app.emptyHint')}</p>
         </div>
       {/if}
     </main>

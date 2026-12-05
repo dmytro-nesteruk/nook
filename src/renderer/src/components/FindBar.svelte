@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { tick } from 'svelte'
   import type { OverlayState } from '../../../shared/types'
   import Icon from './Icon.svelte'
@@ -32,7 +33,7 @@
   }
 
   const status = $derived(
-    !text ? '' : s.query !== text ? '' : s.total === 0 ? 'Немає збігів' : `${s.active} з ${s.total}`,
+    !text ? '' : s.query !== text ? '' : s.total === 0 ? t('find.noMatches') : t('find.count', { active: s.active, total: s.total }),
   )
 </script>
 
@@ -42,17 +43,17 @@
     bind:value={text}
     oninput={() => cmd({ type: 'find', text })}
     {onkeydown}
-    placeholder="Знайти на сторінці"
+    placeholder={t('find.placeholder')}
     spellcheck="false"
   />
   <span class="status">{status}</span>
-  <button title="Попередній (Shift+Enter)" disabled={!s.total} onclick={() => step(-1)}>
+  <button title={t('find.prev')} disabled={!s.total} onclick={() => step(-1)}>
     <Icon name="up" size={14} />
   </button>
-  <button title="Наступний (Enter)" disabled={!s.total} onclick={() => step(1)}>
+  <button title={t('find.next')} disabled={!s.total} onclick={() => step(1)}>
     <Icon name="down" size={14} />
   </button>
-  <button title="Закрити (Esc)" onclick={() => cmd({ type: 'findClose' })}>
+  <button title={t('find.close')} onclick={() => cmd({ type: 'findClose' })}>
     <Icon name="close" size={14} />
   </button>
 </div>

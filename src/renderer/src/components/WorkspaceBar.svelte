@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import type { UiState } from '../../../shared/types'
   import { firstGrapheme } from '../lib/format'
   import { cmd } from '../lib/state.svelte'
@@ -8,7 +9,7 @@
 </script>
 
 <div class="footer">
-<button class="add settings" title="Налаштування (Ctrl+,)" onclick={() => cmd({ type: 'openSettings' })}>
+<button class="add settings" title={t('wsBar.settings')} onclick={() => cmd({ type: 'openSettings' })}>
   <Icon name="settings" size={15} />
 </button>
 <div class="bar">
@@ -18,7 +19,7 @@
       class:active={w.id === s.activeWorkspaceId}
       class:temp={w.temporary}
       style:--c={w.color}
-      title={(w.temporary ? `${w.name}: дані зітруться при закритті` : w.name) + (i < 9 ? ` (Ctrl+${i + 1})` : '')}
+      title={(w.temporary ? t('wsBar.tempTitle', { name: w.name }) : w.name) + (i < 9 ? ` (Ctrl+${i + 1})` : '')}
       onclick={() => cmd({ type: 'switchWorkspace', id: w.id })}
       oncontextmenu={(e) => {
         e.preventDefault()
@@ -28,13 +29,13 @@
       {#if w.temporary}<Icon name="ghost" size={14} />{:else}{firstGrapheme(w.name)}{/if}
     </button>
   {/each}
-  <button class="add" title="Новий простір" onclick={() => cmd({ type: 'addWorkspace' })}>
+  <button class="add" title={t('wsBar.newSpace')} onclick={() => cmd({ type: 'addWorkspace' })}>
     <Icon name="plus" size={14} />
   </button>
   {#if !s.workspaces.some((w) => w.temporary)}
     <button
       class="add"
-      title="Тимчасовий простір (Ctrl+Shift+N): нічого не зберігається"
+      title={t('wsBar.tempSpace')}
       onclick={() => cmd({ type: 'addWorkspace', temporary: true })}
     >
       <Icon name="ghost" size={14} />

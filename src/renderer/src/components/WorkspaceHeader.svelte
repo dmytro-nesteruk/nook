@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { tick } from 'svelte'
   import type { Workspace } from '../../../shared/types'
   import { app, cmd } from '../lib/state.svelte'
@@ -46,16 +47,16 @@
   {#if editing}
     <input bind:this={input} bind:value={draft} onblur={commit} {onkeydown} maxlength="40" spellcheck="false" />
   {:else}
-    <button class="name" ondblclick={start} title="Двічі клацніть, щоб перейменувати">{ws.name}</button>
+    <button class="name" ondblclick={start} title={t('wsHeader.renameTitle')}>{ws.name}</button>
   {/if}
   {#if hasTabs}
-    <button class="clear" title="Закрити всі незакріплені вкладки" onclick={() => cmd({ type: 'clearTabs' })}>
-      Очистити
+    <button class="clear" title={t('wsHeader.clearTitle')} onclick={() => cmd({ type: 'clearTabs' })}>
+      {t('wsHeader.clear')}
     </button>
   {/if}
 </div>
 {#if ws.temporary}
-  <p class="hint">Нічого не зберігається: вкладки, cookies і дані сайтів зітруться, коли ви закриєте цей простір або Nook.</p>
+  <p class="hint">{t('wsHeader.tempHint')}</p>
 {/if}
 
 <style>

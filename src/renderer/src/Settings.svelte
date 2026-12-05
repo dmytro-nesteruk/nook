@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { setLang, t } from './lib/i18n.svelte'
+  import { currentLang, setLang, t } from './lib/i18n.svelte'
   import { DNS_NAMES, DNS_PROVIDERS, type DnsProvider, type SettingsSection, type SettingsState } from '../../shared/types'
-  import { LANG_NAMES, type LangSetting } from '../../shared/i18n'
+  import { LANG_NAMES, type LangSetting, type MessageKey } from '../../shared/i18n'
   import Icon from './components/Icon.svelte'
 
   let s = $state<SettingsState | null>(null)
@@ -27,19 +27,23 @@
     if (e.key === 'Escape') close()
   }
 
-  const SECTIONS: { id: SettingsSection; label: string; icon: 'settings' | 'shield' | 'download' | 'puzzle' }[] = [
-    { id: 'general', label: 'Загальні', icon: 'settings' },
-    { id: 'privacy', label: 'Приватність', icon: 'shield' },
-    { id: 'downloads', label: 'Завантаження', icon: 'download' },
-    { id: 'extensions', label: 'Розширення', icon: 'puzzle' },
+  const SECTIONS: { id: SettingsSection; icon: 'settings' | 'shield' | 'download' | 'puzzle' }[] = [
+    { id: 'general', icon: 'settings' },
+    { id: 'privacy', icon: 'shield' },
+    { id: 'downloads', icon: 'download' },
+    { id: 'extensions', icon: 'puzzle' },
   ]
 
-  const DNS_INFO: Record<DnsProvider, string> = {
-    quad9: 'Швейцарська некомерційна організація. Не зберігає IP-адреси, блокує відомі шкідливі домени.',
-    mullvad: 'Від VPN-провайдера Mullvad. Не веде журналів запитів.',
-    cloudflare: 'Найшвидший у більшості регіонів. Журнали видаляє за 24 години, але це велика американська компанія.',
-    system: 'DNS провайдера або роутера, без шифрування: вони бачать, які сайти ви відкриваєте. Знадобиться для Wi-Fi з входом через сторінку (готелі, аеропорти).',
-  }
+  const dnsInfo = (provider: DnsProvider): MessageKey => `dns.info.${provider}`
+
+  /** Time of the last update check, in the interface language. */
+  const checkedAt = (ms: number): string =>
+    new Date(ms).toLocaleTimeString(currentLang(), { hour: '2-digit', minute: '2-digit' })
+
+  // The window title follows the language.
+  $effect(() => {
+    document.title = t('settings.windowTitle')
+  })
 
   const folder = $derived(s ? (s.downloads.dir ?? s.systemDownloadsDir) : '')
 </script>
@@ -49,11 +53,11 @@
 <div class="layout">
   <nav>
     <div class="drag"></div>
-    <h1>Налаштування</h1>
+    <h1>{t('settings.title')}</h1>
     {#each SECTIONS as item (item.id)}
       <button class:active={section === item.id} onclick={() => (section = item.id)}>
         <Icon name={item.icon} size={15} />
-        {item.label}
+        {t(`settings.section.${item.id}`)}
       </button>
     {/each}
   </nav>
@@ -81,84 +85,72 @@
           {/each}
         </div>
 
-        <h2 class="next">Браузер за замовчуванням</h2>
-        <p class="lead">
-          Тоді посилання з інших програм (месенджерів, пошти, документів) відкриватимуться в Nook — у міні-вікні,
-          звідки сторінку можна одним кліком перенести в простір.
-        </p>
+        <h2 class="next">{t('default.title')}</h2>
+        <p class="lead">{t('default.lead')}</p>
         <div class="options">
           {#if s.defaultBrowser === 'yes'}
             <div class="option checked">
               <span class="ok"><Icon name="check" size={16} /></span>
               <span>
-                <span class="title">Nook — ваш браузер за замовчуванням</span>
-                <span class="hint">Змінити це можна в Параметрах Windows, у «Програмах за замовчуванням».</span>
+                <span class="title">{t('default.yes')}</span>
+                <span class="hint">{t('default.yesHint')}</span>
               </span>
             </div>
           {:else if s.defaultBrowser === 'no'}
             <div class="option">
               <span class="grow">
-                <span class="title">Зараз посилання відкриває інший браузер</span>
-                <span class="hint">
-                  Windows не дозволяє програмам робити себе браузером за замовчуванням: відкриються Параметри
-                  Windows зі сторінкою Nook, де це вибирається однією кнопкою вгорі.
-                </span>
+                <span class="title">{t('default.no')}</span>
+                <span class="hint">{t('default.noHint')}</span>
                 <span class="buttons">
-                  <button onclick={() => cmd({ type: 'makeDefaultBrowser' })}>Зробити Nook браузером за замовчуванням</button>
+                  <button onclick={() => cmd({ type: 'makeDefaultBrowser' })}>{t('default.make')}</button>
                 </span>
               </span>
             </div>
           {:else}
             <div class="option">
               <span>
-                <span class="title">Доступно у встановленому Nook</span>
-                <span class="hint">
-                  Цей Nook запущено з коду (профіль «Nook Dev»), він не зареєстрований у Windows як браузер.
-                  Встановіть Nook інсталятором (pnpm dist).
-                </span>
+                <span class="title">{t('default.unavailable')}</span>
+                <span class="hint">{t('default.unavailableHint')}</span>
               </span>
             </div>
           {/if}
         </div>
 
-        <h2 class="next">Оновлення</h2>
-        <p class="lead">
-          Раз на кілька годин Nook перевіряє на GitHub, чи вийшла нова версія. Завантажує й встановлює її лише після
-          «Оновити»; вкладки й простори при цьому лишаються.
-        </p>
+        <h2 class="next">{t('update.title')}</h2>
+        <p class="lead">{t('update.lead')}</p>
         <div class="options">
           <div class="option">
             <span class="grow">
               <span class="title">Nook {s.update.current}</span>
               <span class="hint">
                 {#if s.update.status === 'unsupported'}
-                  Оновлення працюють у встановленому Nook; цей запущено з коду.
+                  {t('update.unsupported')}
                 {:else if s.update.status === 'unconfigured'}
-                  У цій збірці не вказано, де шукати нові версії (розділ publish в electron-builder.yml).
+                  {t('update.unconfigured')}
                 {:else if s.update.status === 'checking'}
-                  Перевірка…
+                  {t('update.checking')}
                 {:else if s.update.status === 'latest'}
-                  Це остання версія{s.update.checkedAt ? ` (перевірено о ${new Date(s.update.checkedAt).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })})` : ''}.
+                  {s.update.checkedAt ? t('update.latestAt', { time: checkedAt(s.update.checkedAt) }) : t('update.latest')}
                 {:else if s.update.status === 'available'}
-                  Доступна версія {s.update.version}.
+                  {t('update.available', { version: s.update.version ?? '' })}
                 {:else if s.update.status === 'downloading'}
-                  Завантаження {s.update.version}: {s.update.percent}%
+                  {t('update.downloading', { version: s.update.version ?? '', percent: s.update.percent })}
                 {:else if s.update.status === 'ready'}
-                  Перезапуск у {s.update.version}…
+                  {t('update.restarting', { version: s.update.version ?? '' })}
                 {:else if s.update.status === 'error'}
-                  Помилка: {s.update.error}
+                  {t('update.error', { error: s.update.error ?? '' })}
                 {:else}
-                  Ще не перевіряли.
+                  {t('update.never')}
                 {/if}
               </span>
               {#if s.update.status !== 'unsupported' && s.update.status !== 'unconfigured'}
                 <span class="buttons">
                   {#if s.update.status === 'available' || (s.update.status === 'error' && s.update.version)}
-                    <button onclick={() => cmd({ type: 'updateInstall' })}>Оновити до {s.update.version}</button>
+                    <button onclick={() => cmd({ type: 'updateInstall' })}>{t('update.installTo', { version: s.update.version ?? '' })}</button>
                   {/if}
                   <button
                     disabled={s.update.status === 'checking' || s.update.status === 'downloading' || s.update.status === 'ready'}
-                    onclick={() => cmd({ type: 'updateCheck' })}>Перевірити зараз</button
+                    onclick={() => cmd({ type: 'updateCheck' })}>{t('update.checkNow')}</button
                   >
                 </span>
               {/if}
@@ -166,12 +158,8 @@
           </div>
         </div>
       {:else if section === 'extensions'}
-        <h2>Розширення</h2>
-        <p class="lead">
-          Розширення з Chrome Web Store працюють в усіх просторах, крім тимчасового. Дані розширення у кожному просторі
-          свої: наприклад, у менеджер паролів треба увійти в кожному просторі окремо. Раз на кілька годин Nook перевіряє
-          оновлення розширень на серверах Google.
-        </p>
+        <h2>{t('settings.section.extensions')}</h2>
+        <p class="lead">{t('extSettings.lead')}</p>
         <div class="options">
           {#each s.extensions as ext (ext.id)}
             <div class="option ext">
@@ -181,22 +169,19 @@
                 {#if ext.description}<span class="hint">{ext.description}</span>{/if}
               </span>
               <span class="buttons top">
-                <button class="link" onclick={() => cmd({ type: 'removeExtension', id: ext.id })}>Видалити</button>
+                <button class="link" onclick={() => cmd({ type: 'removeExtension', id: ext.id })}>{t('extSettings.remove')}</button>
               </span>
             </div>
           {:else}
-            <div class="option"><span class="hint">Розширень поки немає.</span></div>
+            <div class="option"><span class="hint">{t('extSettings.none')}</span></div>
           {/each}
         </div>
         <div class="buttons">
-          <button onclick={() => cmd({ type: 'openWebStore' })}>Відкрити Chrome Web Store</button>
+          <button onclick={() => cmd({ type: 'openWebStore' })}>{t('extSettings.openStore')}</button>
         </div>
       {:else if section === 'privacy'}
-        <h2>Захищений DNS</h2>
-        <p class="lead">
-          Щоб відкрити сайт, браузер спершу питає в DNS-сервера його адресу. Nook шифрує ці запити (DNS-over-HTTPS),
-          тож провайдер і мережа не бачать, які сайти ви відкриваєте. Діє для всіх просторів.
-        </p>
+        <h2>{t('dns.title')}</h2>
+        <p class="lead">{t('dns.lead')}</p>
         <div class="options">
           {#each DNS_PROVIDERS as provider (provider)}
             <label class="option" class:checked={s.dns === provider}>
@@ -208,13 +193,13 @@
               />
               <span>
                 <span class="title">{provider === 'system' ? t('dns.system') : DNS_NAMES[provider]}</span>
-                <span class="hint">{DNS_INFO[provider]}</span>
+                <span class="hint">{t(dnsInfo(provider))}</span>
               </span>
             </label>
           {/each}
         </div>
       {:else}
-        <h2>Куди зберігати файли</h2>
+        <h2>{t('dlSettings.title')}</h2>
         <div class="options">
           <label class="option" class:checked={!s.downloads.ask}>
             <input
@@ -224,20 +209,20 @@
               onchange={() => cmd({ type: 'setDownloadsAsk', ask: false })}
             />
             <span class="grow">
-              <span class="title">У папку</span>
-              <span class="hint">Без питань, щойно завантаження почнеться. Однакові назви отримують номер: файл (1).pdf.</span>
+              <span class="title">{t('dlSettings.folder')}</span>
+              <span class="hint">{t('dlSettings.folderHint')}</span>
               <span class="folder">
                 <Icon name="folder" size={14} />
                 <span class="path" title={folder}>{folder}</span>
               </span>
               {#if s.downloadsDirMissing}
-                <span class="warn">Цієї папки зараз немає, тому Nook питатиме, куди зберегти.</span>
+                <span class="warn">{t('dlSettings.missing')}</span>
               {/if}
               <span class="buttons">
-                <button onclick={() => cmd({ type: 'chooseDownloadsDir' })}>Вибрати папку…</button>
+                <button onclick={() => cmd({ type: 'chooseDownloadsDir' })}>{t('dlSettings.choose')}</button>
                 {#if s.downloads.dir}
                   <button class="link" onclick={() => cmd({ type: 'resetDownloadsDir' })}>
-                    Повернути системну «Завантаження»
+                    {t('dlSettings.reset')}
                   </button>
                 {/if}
               </span>
@@ -251,8 +236,8 @@
               onchange={() => cmd({ type: 'setDownloadsAsk', ask: true })}
             />
             <span>
-              <span class="title">Щоразу питати</span>
-              <span class="hint">Перед кожним завантаженням — діалог «Зберегти як», відкритий у папці, куди зберігали востаннє.</span>
+              <span class="title">{t('dlSettings.ask')}</span>
+              <span class="hint">{t('dlSettings.askHint')}</span>
             </span>
           </label>
         </div>
@@ -266,7 +251,7 @@
   появи, тож пізніша no-drag вирізає дірку в смугах перетягування вище. Якби кнопка стояла
   першою, смуги перетягування накрили б її, і клік мишею тягнув би вікно, а не закривав.
 -->
-<button class="close" title="Закрити (Esc)" onclick={close}><Icon name="close" size={16} /></button>
+<button class="close" title={t('settings.close')} onclick={close}><Icon name="close" size={16} /></button>
 
 <style>
   /* Своя кнопка закриття у правому верхньому куті (поверх зони перетягування). */

@@ -1,6 +1,7 @@
 // Фільтрація палітри команд. Без Svelte: лише дані на вході, впорядкований список на виході.
 import type { PaletteAction, PaletteTab } from '../../../shared/types'
 import { isSearchUrl, toUrl } from '../../../shared/url'
+import { t } from './i18n.svelte'
 
 export type PaletteItem =
   | { kind: 'open'; id: string; label: string; detail: string }
@@ -70,8 +71,8 @@ export function buildItems(query: string, tabs: PaletteTab[], actions: PaletteAc
   scored.sort((a, b) => b.score - a.score || a.order - b.order)
 
   const open: PaletteItem = looksLikeUrl(q)
-    ? { kind: 'open', id: q, label: `Відкрити ${q}`, detail: 'у новій вкладці' }
-    : { kind: 'open', id: q, label: `Шукати «${q}»`, detail: 'DuckDuckGo, у новій вкладці' }
+    ? { kind: 'open', id: q, label: t('palette.open', { url: q }), detail: t('palette.inNewTab') }
+    : { kind: 'open', id: q, label: t('palette.search', { q }), detail: t('palette.searchDetail') }
 
   const rest = scored.slice(0, MAX_ITEMS - 1).map((s) => s.item)
   // Назва найкращого збігу починається з набраного («тимч» → «Тимчасовий простір»):
