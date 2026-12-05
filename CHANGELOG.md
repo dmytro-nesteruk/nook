@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0](https://github.com/dmytro-nesteruk/nook/compare/v0.3.1...v0.4.0) (2026-12-05)
+
+### Features
+
+* **import:** import spaces, pinned tabs and folders from Arc ([8d2e656](https://github.com/dmytro-nesteruk/nook/commit/8d2e65602a860957d012aa9afe38a75f6905e620))
+
+### Bug Fixes
+
+* **import:** take Arc's theme color and match it by hue ([9a3cf21](https://github.com/dmytro-nesteruk/nook/commit/9a3cf21c48043b4c12e0dc765220413ede040106))
+
 ## [0.3.1](https://github.com/dmytro-nesteruk/nook/compare/v0.3.0...v0.3.1) (2026-12-05)
 
 ### Bug Fixes
