@@ -31,19 +31,10 @@ Releases are published on GitHub in [dmytro-nesteruk/nook](https://github.com/dm
 (the `publish` section in `electron-builder.yml`). Builds made before this section was added
 don't look for updates: they need to be reinstalled once.
 
-Publishing needs a GitHub token in `GH_TOKEN`. The one Git already uses for `git push`
-(Git Credential Manager) will do; it is set only in the current terminal window, not written anywhere.
-
-Each release (from `main`, with everything committed and pushed):
-
-```powershell
-$env:GH_TOKEN = ("protocol=https`nhost=github.com`n`n" | git credential fill | Select-String '^password=').Line.Substring(9)
-pnpm release                    # asks for confirmation at every step
-```
-
-If GitHub rejects that token, create a fine-grained token (GitHub → Settings → Developer settings →
-Fine-grained tokens) for the `nook` repository with "Contents: Read and write" and set
-`$env:GH_TOKEN = '<token>'` instead.
+Releases are made by GitHub Actions (`.github/workflows/release.yml`): on GitHub, open
+**Actions → Release → Run workflow** and leave "version" empty (the version is picked from the commits)
+or enter `patch`, `minor`, `major` or an exact `X.Y.Z`. The workflow runs `pnpm release` on Windows
+with the repository's own token; nothing has to be set up locally.
 
 `pnpm release` ([release-it](https://github.com/release-it/release-it), `.release-it.json`):
 
@@ -56,9 +47,17 @@ Fine-grained tokens) for the `nook` repository with "Contents: Read and write" a
    and `latest.yml` while it is still a draft, and only then publishes it, so an installed Nook
    never sees a release without files.
 
-A specific version: `pnpm release 1.0.0`; a rehearsal that changes nothing: `pnpm release --dry-run`.
-The very first release is `pnpm release 0.1.0`: that version was never published, and the commits before
+The very first release is version `0.1.0`: it was never published, and the commits before
 Conventional Commits were adopted give release-it nothing to pick a version from.
+
+Locally (from `main`, with everything pushed) the same works with a GitHub token in `GH_TOKEN`,
+e.g. the one Git already uses for `git push` (only in the current terminal window):
+
+```powershell
+$env:GH_TOKEN = ("protocol=https`nhost=github.com`n`n" | git credential fill | Select-String '^password=').Line.Substring(9)
+pnpm release --dry-run          # a rehearsal that changes nothing
+pnpm release                    # asks for confirmation at every step; or pnpm release 1.0.0
+```
 
 ### Commits and Git hooks
 

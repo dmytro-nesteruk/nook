@@ -1,0 +1,57 @@
+# Release: Actions → Release → Run workflow (README, "Releasing a new version").
+# Runs `pnpm release` (release-it, .release-it.json) on Windows: checks, CHANGELOG.md, installer build,
+# the release commit and tag pushed to main, and the GitHub release with the installer and latest.yml.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Empty: from the commits (fix → patch, feat → minor). Or patch, minor, major, or X.Y.Z'
+        required: false
+        default: ''
+
+# One release at a time.
+concurrency: release
+
+permissions:
+  # Push the release commit and tag, create the release and upload its files.
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # The release commit is checked here already; Git hooks aren't needed in CI.
+      LEFTHOOK: 0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The whole history and tags: the version and changelog are built from the commits since the last tag.
+          fetch-depth: 0
+
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -n "$VERSION" && ! "$VERSION" =~ ^(patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::version must be empty, patch, minor, major or X.Y.Z (got '$VERSION')"
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          pnpm release $VERSION --ci
