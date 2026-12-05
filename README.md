@@ -57,6 +57,8 @@ pnpm release                    # asks for confirmation at every step
    never sees a release without files.
 
 A specific version: `pnpm release 1.0.0`; a rehearsal that changes nothing: `pnpm release --dry-run`.
+The very first release is `pnpm release 0.1.0`: that version was never published, and the commits before
+Conventional Commits were adopted give release-it nothing to pick a version from.
 
 ### Commits and Git hooks
 

@@ -7,7 +7,8 @@
     "tagAnnotation": "Nook ${version}"
   },
   "npm": {
-    "publish": false
+    "publish": false,
+    "allowSameVersion": true
   },
   "github": {
     "release": true,
@@ -17,7 +18,9 @@
   },
   "plugins": {
     "@release-it/conventional-changelog": {
-      "preset": { "name": "conventionalcommits" },
+      "preset": {
+        "name": "conventionalcommits"
+      },
       "infile": "CHANGELOG.md",
       "header": "# Changelog"
     }
