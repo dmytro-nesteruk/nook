@@ -61,6 +61,47 @@ export function splitWith(ws: Workspace, activeId: string, tabId: string, newId:
   return true
 }
 
+/**
+ * Dragging a tab onto the page: puts tabId to the left or right of the visible pane targetId.
+ * A single page becomes a split view; in a split view the tab is inserted (up to 3 panes) or,
+ * if it is already there, moved to the new place. Returns false if not allowed or nothing changes.
+ */
+export function dropBeside(
+  ws: Workspace,
+  targetId: string,
+  side: 'left' | 'right',
+  tabId: string,
+  newId: () => string,
+): boolean {
+  if (targetId === tabId) return false
+  const tab = ws.tabs.find((t) => t.id === tabId)
+  const target = ws.tabs.find((t) => t.id === targetId)
+  if (!tab || !target || tab.pinned || target.pinned) return false
+  const split = splitOf(ws, targetId)
+  const others = (split?.tabs ?? [targetId]).filter((id) => id !== tabId)
+  if (others.length >= SPLIT_MAX) return false
+  const i = others.indexOf(targetId)
+  const order = [...others]
+  order.splice(side === 'left' ? i : i + 1, 0, tabId)
+  if (split?.tabs.includes(tabId)) {
+    // Only the order changes: each pane keeps its width.
+    const size = new Map(split.tabs.map((id, k) => [id, split.sizes[k]]))
+    if (order.every((id, k) => id === split.tabs[k])) return false
+    split.tabs = order
+    split.sizes = order.map((id) => size.get(id) ?? 1 / order.length)
+    return true
+  }
+  // A tab from another split view moves into this one.
+  unsplitTab(ws, tabId)
+  if (split) {
+    split.tabs = order
+    split.sizes = equal(order.length)
+  } else {
+    ws.splits.push({ id: newId(), tabs: order, sizes: equal(order.length) })
+  }
+  return true
+}
+
 /** Removes a tab from its split view (the tab stays in the space). */
 export function unsplitTab(ws: Workspace, tabId: string): void {
   const split = splitOf(ws, tabId)

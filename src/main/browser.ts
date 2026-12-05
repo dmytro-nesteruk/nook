@@ -53,7 +53,7 @@ import { Palette } from './palette'
 import { decide, isAlwaysAllowed, keysFor, originOf as permissionOrigin } from './permissions'
 import { harden } from './privacy'
 import { SettingsWindow } from './settings-window'
-import { SPLIT_MAX, cleanSplits, paneRects, resizeSplit, splitOf, splitWith, unsplitTab } from './split'
+import { SPLIT_MAX, cleanSplits, dropBeside, paneRects, resizeSplit, splitOf, splitWith, unsplitTab } from './split'
 import * as store from './store'
 import { Updater } from './updater'
 import { isTabUrl, isWebUrl, searchUrl, toUrl } from './url'
@@ -262,6 +262,8 @@ export class Browser {
   private overlay: Overlay | null = null
   private finder: Finder | null = null
   private palette: Palette | null = null
+  /** The tab being dragged from the list while the drop zones are shown over the page. */
+  private dropping: string | null = null
   private readonly settingsWin = new SettingsWindow(
     () => this.win,
     () => this.settingsState(),
@@ -477,6 +479,7 @@ export class Browser {
       if (this.htmlFullscreen) this.palette.close(false)
       else this.palette.place(this.pageBounds(win))
     }
+    if (this.dropping) this.overlay?.place(this.pageBounds(win))
     // The UI draws the active pane's frame between pages: when the layout changes (window size,
     // sidebar) it must receive the new rectangles.
     const key = JSON.stringify([...panes])
@@ -737,6 +740,8 @@ export class Browser {
       else if (c.type === 'paletteRun' && isStr(c.id) && ['tab', 'action', 'open'].includes(c.kind))
         this.runPalette(c.kind, c.id)
       else if (c.type === 'paletteClose') this.palette?.close()
+      else if (c.type === 'dropTab' && isStr(c.tabId) && isStr(c.targetId) && (c.side === 'left' || c.side === 'right'))
+        this.dropTab(c.tabId, c.targetId, c.side)
       return
     }
     if (this.settingsWin.isSender(sender)) return this.handleSettings(c)
@@ -767,6 +772,10 @@ export class Browser {
         return
       case 'tabMenu':
         if (isStr(c.tabId)) this.tabMenu(c.tabId)
+        return
+      case 'tabDrag':
+        if (isStr(c.tabId)) this.startTabDrag(c.tabId)
+        else this.endTabDrag()
         return
       case 'splitTab':
         if (isStr(c.tabId)) this.splitTab(c.tabId)
@@ -1176,6 +1185,49 @@ export class Browser {
     const active = ws.activeTabId
     if (active && ws.id === this.state.activeWorkspaceId) splitWith(ws, active, tabId, uid)
     this.activateTab(tabId)
+  }
+
+  /**
+   * A tab is being dragged in the list: drop zones over the page (the overlay), where dropping it
+   * puts it beside a visible pane (split.ts, dropBeside). Pinned tabs don't go into split views.
+   */
+  private startTabDrag(tabId: string): void {
+    const win = this.win
+    if (!win || !this.overlay || this.htmlFullscreen) return
+    const ws = this.activeWs()
+    const tab = ws.tabs.find((t) => t.id === tabId)
+    const active = ws.tabs.find((t) => t.id === ws.activeTabId)
+    if (!tab || tab.pinned || !active || active.pinned) return
+    this.finder?.close(false)
+    this.palette?.close(false)
+    const page = this.pageBounds(win)
+    const panes = [...this.visiblePanes(win)].map(([id, r]) => ({
+      tabId: id,
+      x: r.x - page.x,
+      y: r.y - page.y,
+      width: r.width,
+      height: r.height,
+    }))
+    const full = panes.length >= SPLIT_MAX && !panes.some((p) => p.tabId === tabId)
+    this.dropping = tabId
+    this.overlay.show(page, false)
+    this.overlay.send({ mode: 'drop', tabId, panes, full, color: ws.color })
+  }
+
+  private endTabDrag(): void {
+    if (!this.dropping) return
+    this.dropping = null
+    this.overlay?.hide()
+  }
+
+  private dropTab(tabId: string, targetId: string, side: 'left' | 'right'): void {
+    const ok = this.dropping === tabId
+    this.endTabDrag()
+    const ws = this.activeWs()
+    if (!ok || !dropBeside(ws, targetId, side, tabId, uid)) return
+    this.activateTab(tabId)
+    this.layout()
+    this.changed()
   }
 
   /** Empty tab as the right pane of a split view with the active tab; cursor goes to the address bar. */

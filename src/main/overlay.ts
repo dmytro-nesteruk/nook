@@ -1,7 +1,7 @@
 // Overlay above the site's page. The site is a separate WebContentsView lying on top of
 // the Nook UI, so the UI can't draw anything over the site. For that there is one more
 // small transparent view with our overlay.html page, which we put on top.
-// For now it holds the find bar; later, the command palette.
+// It holds the find bar, the command palette and the drop zones while a tab is dragged.
 import { join } from 'node:path'
 
 import { WebContentsView } from 'electron'
@@ -58,13 +58,14 @@ export class Overlay {
     if (this.ready) this.view.webContents.send('overlay', { ...state, lang: currentLang() })
   }
 
-  show(bounds: Rectangle): void {
+  /** focus: false for the drop zones, which only need the mouse (the drag stays with the sidebar). */
+  show(bounds: Rectangle, focus = true): void {
     this.view.setBounds(bounds)
     // Re-adding moves the view to the top: tabs created later lie above it.
     this.win.contentView.addChildView(this.view)
     this.view.setVisible(true)
     this.shown = true
-    this.view.webContents.focus()
+    if (focus) this.view.webContents.focus()
   }
 
   /** Updates the position (the window was resized, etc.). */

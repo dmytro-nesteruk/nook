@@ -47,6 +47,8 @@
 
   function ondragstart(e: DragEvent): void {
     app.dragging = tab.id
+    // Drop zones over the page: dropping the tab there puts it beside a pane (split view).
+    cmd({ type: 'tabDrag', tabId: tab.id })
     if (e.dataTransfer) {
       e.dataTransfer.setData('text/plain', tab.url)
       e.dataTransfer.effectAllowed = 'move'
@@ -72,7 +74,10 @@
   {onauxclick}
   {oncontextmenu}
   {ondragstart}
-  ondragend={() => (app.dragging = null)}
+  ondragend={() => {
+    app.dragging = null
+    cmd({ type: 'tabDrag', tabId: null })
+  }}
 >
   <span class="icon">
     {#if tab.favicon}

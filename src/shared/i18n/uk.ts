@@ -212,6 +212,7 @@ export const uk: Messages = {
   'permCard.more': 'Ще запитів: {n}',
   'app.emptySpace': 'У просторі «{name}» нічого не відкрито',
   'app.emptyHint': 'нова вкладка',
+  'drop.full': 'Поруч — не більше 3 вкладок',
   'split.dividerTitle': 'Перетягніть, щоб змінити ширину; подвійний клік — порівну',
   'sidebar.newTab': 'Нова вкладка',
   'tabs.newTab': 'Нова вкладка',

@@ -238,6 +238,10 @@ export type Command =
   | { type: 'tabMenu'; tabId: string }
   /** Ctrl+click: show the tab next to the active one (split view). */
   | { type: 'splitTab'; tabId: string }
+  /** A tab started (tabId) or stopped (null) being dragged in the list: drop zones over the page. */
+  | { type: 'tabDrag'; tabId: string | null }
+  /** Overlay: the dragged tab was dropped on the left or right half of the pane targetId. */
+  | { type: 'dropTab'; tabId: string; targetId: string; side: 'left' | 'right' }
   | { type: 'resizeSplit'; splitId: string; sizes: number[] }
   | { type: 'back' }
   | { type: 'forward' }
@@ -333,6 +337,15 @@ export interface PaletteAction {
 export type OverlayState =
   | { mode: 'find'; query: string; active: number; total: number; /** select the text in the field */ select?: boolean }
   | { mode: 'palette'; tabs: PaletteTab[]; actions: PaletteAction[]; /** open counter: resets the field */ seq: number }
+  | {
+      mode: 'drop'
+      tabId: string
+      /** Visible panes, relative to the overlay (the page area). */
+      panes: PaneRect[]
+      /** Already 3 panes: the tab can't be added (only a hint is shown). */
+      full: boolean
+      color: string
+    }
   | { mode: null }
 
 /** What the overlay page receives: the state plus the interface language. */

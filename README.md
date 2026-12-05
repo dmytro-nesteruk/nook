@@ -107,26 +107,27 @@ a separate profile `Nook Dev` next to it, so both can run at the same time.
 
 ## Hotkeys
 
-| Keys                      | macOS            | Action                                    |
-| ------------------------- | ---------------- | ----------------------------------------- |
-| Ctrl+T                    | ⌘T               | New tab                                   |
-| Ctrl+L                    | ⌘L               | Address bar                               |
-| Ctrl+W                    | ⌘W               | Close tab (a pinned tab is only unloaded) |
-| Ctrl+Shift+T              | ⇧⌘T              | Reopen closed tab                         |
-| Ctrl+Tab / Ctrl+Shift+Tab | ⌃Tab / ⌃⇧Tab     | Next / previous tab                       |
-| Ctrl+D                    | ⌘D               | Pin / unpin                               |
-| Ctrl+1…9                  | ⌘1…9             | Go to space                               |
-| Ctrl+Shift+N              | ⇧⌘N              | Temporary space                           |
-| Ctrl+Alt+N                | ⌥⌘N              | Mini window                               |
-| Ctrl+K                    | ⌘K               | Command palette                           |
-| Ctrl+click on a tab       | ⌘+click on a tab | Show beside the active one (split view)   |
-| Ctrl+F, F3 / Shift+F3     | ⌘F, ⌘G / ⇧⌘G     | Find on page                              |
-| Ctrl+,                    | ⌘,               | Settings                                  |
-| Ctrl+S                    | ⌘S               | Hide / show sidebar                       |
-| Ctrl+R, F5 / Ctrl+Shift+R | ⌘R / ⇧⌘R         | Reload / bypass cache                     |
-| Alt+← / Alt+→             | ⌘[ / ⌘]          | Back / forward                            |
-| Ctrl+= / Ctrl+- / Ctrl+0  | ⌘= / ⌘- / ⌘0     | Zoom                                      |
-| F12                       | ⌥⌘I              | Developer tools                           |
+| Keys                      | macOS            | Action                                                |
+| ------------------------- | ---------------- | ----------------------------------------------------- |
+| Ctrl+T                    | ⌘T               | New tab                                               |
+| Ctrl+L                    | ⌘L               | Address bar                                           |
+| Ctrl+W                    | ⌘W               | Close tab (a pinned tab is only unloaded)             |
+| Ctrl+Shift+T              | ⇧⌘T              | Reopen closed tab                                     |
+| Ctrl+Tab / Ctrl+Shift+Tab | ⌃Tab / ⌃⇧Tab     | Next / previous tab                                   |
+| Ctrl+D                    | ⌘D               | Pin / unpin                                           |
+| Ctrl+1…9                  | ⌘1…9             | Go to space                                           |
+| Ctrl+Shift+N              | ⇧⌘N              | Temporary space                                       |
+| Ctrl+Alt+N                | ⌥⌘N              | Mini window                                           |
+| Ctrl+K                    | ⌘K               | Command palette                                       |
+| Ctrl+click on a tab       | ⌘+click on a tab | Show beside the active one (split view)               |
+| Drag a tab onto the page  | (same)           | Put it on that side of the pane (split view, up to 3) |
+| Ctrl+F, F3 / Shift+F3     | ⌘F, ⌘G / ⇧⌘G     | Find on page                                          |
+| Ctrl+,                    | ⌘,               | Settings                                              |
+| Ctrl+S                    | ⌘S               | Hide / show sidebar                                   |
+| Ctrl+R, F5 / Ctrl+Shift+R | ⌘R / ⇧⌘R         | Reload / bypass cache                                 |
+| Alt+← / Alt+→             | ⌘[ / ⌘]          | Back / forward                                        |
+| Ctrl+= / Ctrl+- / Ctrl+0  | ⌘= / ⌘- / ⌘0     | Zoom                                                  |
+| F12                       | ⌥⌘I              | Developer tools                                       |
 
 ## Roadmap
 

@@ -229,6 +229,7 @@ export const en = {
   'permCard.more': 'More requests: {n}',
   'app.emptySpace': 'Nothing is open in “{name}”',
   'app.emptyHint': 'new tab',
+  'drop.full': 'Up to 3 tabs side by side',
   'split.dividerTitle': 'Drag to resize; double-click to make equal',
   'sidebar.newTab': 'New tab',
   'tabs.newTab': 'New tab',
