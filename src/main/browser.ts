@@ -58,6 +58,7 @@ import type {
   PermissionKey,
   PermissionPrompt,
   PersistedState,
+  Profile,
   SettingsSection,
   SettingsState,
   SitePermissions,
@@ -118,12 +119,13 @@ interface ViewRecord {
 }
 
 const uid = (): string => randomUUID()
-/** A separate persistent session for each space: its own cookies, cache and storage. */
 /**
- * Session partition of a space. The persist: prefix means "on disk"; without it Chromium keeps
- * cookies, cache and site storage in memory only (this is how the temporary space works).
+ * Session partition of a space: its profile's (one session per profile: its own cookies, cache and
+ * storage). The persist: prefix means "on disk"; without it Chromium keeps cookies, cache and site
+ * storage in memory only (this is how the temporary space works). "ws-": from the time each space had
+ * its own session; a profile made from such a space has its id, so its data stays where it was.
  */
-const partitionFor = (ws: Workspace): string => (ws.temporary ? `ws-${ws.id}` : `persist:ws-${ws.id}`)
+const partitionFor = (ws: Workspace): string => (ws.temporary ? `ws-${ws.profileId}` : `persist:ws-${ws.profileId}`)
 
 const TEMP_COLOR = '#8b8d98'
 const FOLDER_NAME_MAX = 60
@@ -183,6 +185,7 @@ const easeOut = (p: number): number => 1 - (1 - p) ** 3
 function defaultState(language: LangSetting = 'system'): PersistedState {
   setLanguage(language)
   const id = uid()
+  const name = tr('ws.defaultName')
   return {
     version: 1,
     activeWorkspaceId: id,
@@ -191,16 +194,17 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
     workspaces: [
       {
         id,
-        name: tr('ws.defaultName'),
+        name,
         color: COLORS[0].value,
         activeTabId: null,
         tabs: [],
-        permissions: {},
+        profileId: id,
         splits: [],
         folders: [],
         pinnedOrder: [],
       },
     ],
+    profiles: [{ id, name, permissions: {} }],
     adblockAllowlist: [],
     dns: 'quad9',
     downloads: { ask: false, dir: null },
@@ -238,6 +242,30 @@ function sanitizePermissions(raw: Json): Record<string, SitePermissions> {
   return out
 }
 
+/**
+ * Profiles from disk, and every space's profileId pointing at one of them. A space without one (saved
+ * before profiles, or pointing nowhere) gets a profile of its own with its id and the permissions it
+ * kept itself: its session, `persist:ws-<its id>`, stays the same, and so do its cookies. Profiles no
+ * space uses are dropped.
+ */
+function sanitizeProfiles(raw: Json, rawSpaces: Json[], workspaces: Workspace[]): Profile[] {
+  const profiles: Profile[] = (Array.isArray(raw) ? raw : [])
+    .filter((p: Json) => p && isStr(p.id) && !p.temporary)
+    .map((p: Json) => ({
+      id: p.id,
+      name: isStr(p.name) && p.name.trim() ? p.name : tr('ws.fallbackName'),
+      permissions: sanitizePermissions(p.permissions),
+    }))
+  for (const w of workspaces) {
+    if (profiles.some((p) => p.id === w.profileId)) continue
+    w.profileId = w.id
+    if (profiles.some((p) => p.id === w.id)) continue
+    const legacy = rawSpaces.find((rw) => rw?.id === w.id)?.permissions
+    profiles.push({ id: w.id, name: w.name, permissions: sanitizePermissions(legacy) })
+  }
+  return profiles.filter((p) => workspaces.some((w) => w.profileId === p.id))
+}
+
 /** Validates data from disk: corrupted or foreign fields are discarded. */
 function sanitize(raw: Json): PersistedState {
   // The language first: default names below are in it.
@@ -252,7 +280,7 @@ function sanitize(raw: Json): PersistedState {
       name: isStr(w.name) && w.name.trim() ? w.name : tr('ws.fallbackName'),
       color: isHexColor(w.color) ? w.color : COLORS[0].value,
       activeTabId: isStr(w.activeTabId) ? w.activeTabId : null,
-      permissions: sanitizePermissions(w.permissions),
+      profileId: isStr(w.profileId) ? w.profileId : '',
       splits: [],
       folders: Array.isArray(w.folders)
         ? w.folders
@@ -300,6 +328,7 @@ function sanitize(raw: Json): PersistedState {
           })
       : []
   })
+  const profiles = sanitizeProfiles(raw.profiles, raw.workspaces, workspaces)
   for (const w of workspaces) {
     if (!w.tabs.some((t) => t.id === w.activeTabId)) w.activeTabId = null
     cleanSplits(w)
@@ -315,6 +344,7 @@ function sanitize(raw: Json): PersistedState {
     sidebarHidden: !!raw.sidebarHidden,
     sidebarWidth: clampSidebar(raw.sidebarWidth),
     workspaces,
+    profiles,
     adblockAllowlist: Array.isArray(raw.adblockAllowlist) ? raw.adblockAllowlist.filter(isStr) : [],
     dns: DNS_PROVIDERS.includes(raw.dns) ? raw.dns : 'quad9',
     downloads: {
@@ -354,7 +384,7 @@ export class Browser {
    */
   private readonly prompts = new Map<
     string,
-    { prompt: PermissionPrompt; wsId: string; callbacks: ((granted: boolean) => void)[] }
+    { prompt: PermissionPrompt; profileId: string; callbacks: ((granted: boolean) => void)[] }
   >()
   private readonly permissionSessions = new WeakSet<Session>()
   /** Overlay above the page and the find bar in it (created together with the window). */
@@ -840,7 +870,8 @@ export class Browser {
     const active = workspaces.some((w) => w.id === this.state.activeWorkspaceId)
       ? this.state.activeWorkspaceId
       : workspaces[0].id
-    return { ...this.state, workspaces, activeWorkspaceId: active }
+    const profiles = this.state.profiles.filter((p) => !p.temporary)
+    return { ...this.state, workspaces, profiles, activeWorkspaceId: active }
   }
 
   /** Marks changes: saves the state (if needed) and sends it to the UI. */
@@ -1603,15 +1634,19 @@ export class Browser {
   /** Prepares a space's session: protection, permissions, downloads, extensions. */
   private prepareSession(ws: Workspace, ses: Session): void {
     harden(ses)
-    this.attachPermissions(ses, ws.id)
+    this.attachPermissions(ses, ws.profileId)
     this.downloads.attach(ses)
     // Extensions only in persistent spaces (Electron doesn't support them in sessions without disk).
     if (!ws.temporary) void this.extensions.attach(ses)
   }
 
-  /** chrome.tabs.create from an extension: a tab in the space that owns the session. */
+  /**
+   * chrome.tabs.create from an extension: a tab in a space of the profile that owns the session (the
+   * active space if it is one of them).
+   */
   private extensionTab(ses: Session, url: string | undefined, active: boolean): [WebContents, BrowserWindow] | null {
-    const ws = this.state.workspaces.find((w) => !w.temporary && session.fromPartition(partitionFor(w)) === ses)
+    const of = this.state.workspaces.filter((w) => !w.temporary && session.fromPartition(partitionFor(w)) === ses)
+    const ws = of.find((w) => w.id === this.state.activeWorkspaceId) ?? of[0]
     if (!ws || !this.win) return null
     const tab = this.openTab(ws, url && isTabUrl(url) ? url : 'about:blank', { activate: active })
     return [this.ensureView(ws, tab).webContents, this.win]
@@ -1726,22 +1761,39 @@ export class Browser {
     if (ws) this.switchWorkspace(ws.id)
   }
 
+  /** A space's profile (every space has one: sanitize and the code making spaces see to it). */
+  private profileOf(ws: Workspace): Profile {
+    return this.state.profiles.find((p) => p.id === ws.profileId)!
+  }
+
+  /**
+   * The profile a new space gets: the active space's, as in Arc (from the temporary space: the first
+   * regular space's).
+   */
+  private defaultProfileId(): string {
+    const active = this.activeWs()
+    return (active.temporary ? this.state.workspaces.find((w) => !w.temporary)! : active).profileId
+  }
+
   /** Temporary space: only one; a repeated call switches to the existing one. */
   addTempWorkspace(): void {
     const existing = this.state.workspaces.find((w) => w.temporary)
     if (existing) return this.switchWorkspace(existing.id)
+    const id = uid()
     const ws: Workspace = {
-      id: uid(),
+      id,
       name: tr('ws.temporary'),
       color: TEMP_COLOR,
       activeTabId: null,
       tabs: [],
-      permissions: {},
+      // A profile of its own, in memory only: nothing from it outlives the space.
+      profileId: id,
       splits: [],
       folders: [],
       pinnedOrder: [],
       temporary: true,
     }
+    this.state.profiles.push({ id, name: ws.name, permissions: {}, temporary: true })
     this.state.workspaces.push(ws)
     this.switchWorkspace(ws.id)
     this.focusAddress('new')
@@ -1756,7 +1808,7 @@ export class Browser {
       color: COLORS[n % COLORS.length].value,
       activeTabId: null,
       tabs: [],
-      permissions: {},
+      profileId: this.defaultProfileId(),
       splits: [],
       folders: [],
       pinnedOrder: [],
@@ -1811,13 +1863,19 @@ export class Browser {
     return !!ws.temporary || this.state.workspaces.filter((w) => !w.temporary).length > 1
   }
 
+  /** Whether a space is its profile's last one (then the profile goes with it, data and all). */
+  private lastOfProfile(ws: Workspace): boolean {
+    return !this.state.workspaces.some((w) => w !== ws && w.profileId === ws.profileId)
+  }
+
   /**
-   * Deletes a space together with its session data. A temporary space closes without asking:
-   * its data was meant to disappear anyway.
+   * Deletes a space; if it was its profile's last one, the profile too, with its session data. A
+   * temporary space closes without asking: its data was meant to disappear anyway.
    */
   private async deleteWorkspace(id: string): Promise<void> {
     const ws = this.state.workspaces.find((w) => w.id === id)
     if (!ws || !this.win || !this.canDeleteWorkspace(ws)) return
+    const last = this.lastOfProfile(ws)
     if (!ws.temporary) {
       const { response } = await dialog.showMessageBox(this.win, {
         type: 'warning',
@@ -1825,7 +1883,7 @@ export class Browser {
         defaultId: 1,
         cancelId: 1,
         message: tr('ws.deleteTitle', { name: ws.name }),
-        detail: tr('ws.deleteDetail'),
+        detail: tr(last ? 'ws.deleteDetail' : 'ws.deleteDetailShared', { profile: this.profileOf(ws).name }),
       })
       if (response !== 0) return
     }
@@ -1835,20 +1893,26 @@ export class Browser {
     // Otherwise Ctrl+Shift+T would open URLs from the deleted space in another one.
     this.closed.splice(0, this.closed.length, ...this.closed.filter((c) => c.wsId !== id))
     if (this.state.activeWorkspaceId === id) this.switchWorkspace(this.state.workspaces[0].id)
-    const ses = session.fromPartition(partitionFor(ws))
-    await Promise.allSettled([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()])
+    if (last) await this.deleteProfile(ws)
     this.layout()
     this.changed()
   }
 
+  /** A profile no space uses any more: gone, with its cookies, site storage and cache. */
+  private async deleteProfile(ws: Workspace): Promise<void> {
+    this.state.profiles = this.state.profiles.filter((p) => p.id !== ws.profileId)
+    const ses = session.fromPartition(partitionFor(ws))
+    await Promise.allSettled([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()])
+  }
+
   // ---------- Site permissions ----------
 
-  /** One session = one space, so the decision is looked up in this space's permissions. */
-  private attachPermissions(ses: Session, wsId: string): void {
+  /** One session = one profile, so the decision is looked up in this profile's permissions. */
+  private attachPermissions(ses: Session, profileId: string): void {
     if (this.permissionSessions.has(ses)) return
     this.permissionSessions.add(ses)
     const savedFor = (origin: string): SitePermissions | undefined =>
-      this.state.workspaces.find((w) => w.id === wsId)?.permissions[origin]
+      this.state.profiles.find((p) => p.id === profileId)?.permissions[origin]
 
     // Request (the site called getUserMedia, geolocation, etc.): can be answered later.
     ses.setPermissionRequestHandler((wc, permission, callback, details) => {
@@ -1871,7 +1935,7 @@ export class Browser {
         return
       }
       const id = uid()
-      this.prompts.set(id, { prompt: { id, tabId, origin, keys }, wsId, callbacks: [callback] })
+      this.prompts.set(id, { prompt: { id, tabId, origin, keys }, profileId, callbacks: [callback] })
       // If the sidebar is hidden and the active tab is asking, show the sidebar so the request isn't lost.
       if (this.state.sidebarHidden && this.activeWs().activeTabId === tabId) {
         this.stopPeekWatch()
@@ -1897,9 +1961,9 @@ export class Browser {
     const pending = this.prompts.get(id)
     if (!pending) return
     this.prompts.delete(id)
-    const ws = this.state.workspaces.find((w) => w.id === pending.wsId)
-    if (remember && ws) {
-      const site = (ws.permissions[pending.prompt.origin] ??= {})
+    const profile = this.state.profiles.find((p) => p.id === pending.profileId)
+    if (remember && profile) {
+      const site = (profile.permissions[pending.prompt.origin] ??= {})
       for (const key of pending.prompt.keys) site[key] = allow ? 'allow' : 'deny'
     }
     for (const callback of pending.callbacks) callback(allow)
@@ -1918,11 +1982,11 @@ export class Browser {
     if (any) this.changed(false)
   }
 
-  private resetPermission(ws: Workspace, origin: string, key: PermissionKey): void {
-    const site = ws.permissions[origin]
+  private resetPermission(profile: Profile, origin: string, key: PermissionKey): void {
+    const site = profile.permissions[origin]
     if (!site) return
     delete site[key]
-    if (!Object.keys(site).length) delete ws.permissions[origin]
+    if (!Object.keys(site).length) delete profile.permissions[origin]
     this.changed()
   }
 
@@ -1962,9 +2026,10 @@ export class Browser {
         ? { label: tr('shield.enable'), click: () => this.toggleAdblock(entry) }
         : { label: menuLabel(tr('shield.disable', { site })), click: () => this.toggleAdblock(site) },
     ]
-    // Saved site permissions in this space; a click resets the decision (the site will ask again).
+    // Saved site permissions in this space's profile; a click resets the decision (the site will ask again).
+    const profile = this.profileOf(ws)
     const origin = permissionOrigin(tab.url)
-    const saved = origin ? ws.permissions[origin] : undefined
+    const saved = origin ? profile.permissions[origin] : undefined
     const keys = saved ? (Object.keys(saved) as PermissionKey[]) : []
     if (origin && keys.length) {
       items.push(
@@ -1974,7 +2039,7 @@ export class Browser {
           const state = tr(saved?.[key] === 'allow' ? 'shield.allowed' : 'shield.denied')
           return {
             label: tr('shield.permission', { name: tr(permissionName(key)), state }),
-            click: () => this.resetPermission(ws, origin, key),
+            click: () => this.resetPermission(profile, origin, key),
           }
         }),
       )
@@ -1988,7 +2053,7 @@ export class Browser {
         {
           label: tr('shield.allowNotifications'),
           click: () => {
-            ;(ws.permissions[origin] ??= {}).notifications = 'allow'
+            ;(profile.permissions[origin] ??= {}).notifications = 'allow'
             this.changed()
             this.views.get(tab.id)?.view.webContents.reload()
           },
@@ -2149,12 +2214,14 @@ export class Browser {
   private arcImport(ids: string[], withUnpinned: boolean): void {
     if (this.arc.state.status !== 'preview') return
     const summary = this.arc.state.spaces
+    // Into the active space's profile, as a new space would be (Arc's cookies aren't imported anyway).
+    const profileId = this.defaultProfileId()
     let spaces = 0
     let tabs = 0
     for (const space of this.arc.spaces) {
       if (!ids.includes(space.id)) continue
       const color = summary.find((s) => s.id === space.id)?.color ?? COLORS[0].value
-      const ws = toWorkspace(space, color, withUnpinned, uid)
+      const ws = toWorkspace(space, color, profileId, withUnpinned, uid)
       normalizeFolders(ws)
       const n = this.state.workspaces.filter((w) => !w.temporary).length
       this.state.workspaces.splice(n, 0, ws)

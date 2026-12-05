@@ -29,7 +29,10 @@ export const en = {
   'ws.closeTemporary': 'Close temporary space',
   'ws.delete': 'Delete space…',
   'ws.deleteTitle': 'Delete the space “{name}”?',
-  'ws.deleteDetail': 'All its tabs will be closed, and this space’s cookies and site data will be deleted.',
+  'ws.deleteDetail':
+    'All its tabs will be closed, and its profile “{profile}” will be deleted with its cookies and site data: no other space uses it.',
+  'ws.deleteDetailShared':
+    'All its tabs will be closed. Its profile “{profile}” stays, with its cookies and site data: other spaces use it.',
 
   'color.violet': 'Violet',
   'color.red': 'Red',

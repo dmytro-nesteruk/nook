@@ -351,8 +351,14 @@ export function summarize(spaces: ArcSpace[]): ArcSpaceSummary[] {
   })
 }
 
-/** A Nook space from an Arc space. Nothing is loaded: tabs load when clicked. */
-export function toWorkspace(space: ArcSpace, color: string, withUnpinned: boolean, uid: () => string): Workspace {
+/** A Nook space from an Arc space, in the given profile. Nothing is loaded: tabs load when clicked. */
+export function toWorkspace(
+  space: ArcSpace,
+  color: string,
+  profileId: string,
+  withUnpinned: boolean,
+  uid: () => string,
+): Workspace {
   const tabs: Tab[] = []
   const folders: Folder[] = []
   const pinnedOrder: string[] = []
@@ -388,7 +394,7 @@ export function toWorkspace(space: ArcSpace, color: string, withUnpinned: boolea
     color,
     activeTabId: null,
     tabs,
-    permissions: {},
+    profileId,
     splits: [],
     folders,
     pinnedOrder,

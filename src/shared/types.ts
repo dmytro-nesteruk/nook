@@ -54,14 +54,33 @@ export interface PermissionPrompt {
   keys: PermissionKey[]
 }
 
+/**
+ * A profile, as in Arc: one browser session (cookies, site storage, cache, logins, extensions)
+ * shared by the spaces that use it, and the site permissions decided in it. A tab moves between
+ * spaces of one profile as it is; to another profile's space it is loaded anew. A profile lives as
+ * long as a space uses it: with the last one its data is deleted.
+ */
+export interface Profile {
+  /**
+   * Also its session's name (main/browser.ts, partitionFor). A profile made from a space of the time
+   * before profiles has that space's id: its data stays where it was.
+   */
+  id: string
+  name: string
+  /** origin → saved permission decisions. */
+  permissions: Record<string, SitePermissions>
+  /** The temporary space's: in memory only, gone with the space. */
+  temporary?: boolean
+}
+
 export interface Workspace {
   id: string
   name: string
   color: string
   activeTabId: string | null
   tabs: Tab[]
-  /** origin → saved permission decisions (separate for each space). */
-  permissions: Record<string, SitePermissions>
+  /** Its profile (Profile.id): whose cookies and permissions its tabs have. */
+  profileId: string
   /** Split views: groups of tabs shown side by side. */
   splits: Split[]
   /**
@@ -148,6 +167,8 @@ export interface PersistedState {
   sidebarHidden: boolean
   sidebarWidth: number
   workspaces: Workspace[]
+  /** The profiles of the spaces (each used by at least one). */
+  profiles: Profile[]
   /** Sites where ad blocking is disabled (host without www.; also covers subdomains). */
   adblockAllowlist: string[]
   /** Server for encrypted DNS (see main/dns.ts). */
