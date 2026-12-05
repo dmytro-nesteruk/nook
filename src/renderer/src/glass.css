@@ -1,0 +1,37 @@
+/*
+ * The glass interface ("Glass interface" in a space's color picker; App.svelte's .root.frost): the
+ * sidebar's controls are panes of glass on the background (the sidebar itself stays as it is). The
+ * glass: a translucent light fill, the background under it blurred (with its grain, which is what
+ * makes it read as frosted), a light rim brighter on top where the light falls, and a soft shadow.
+ *
+ * Global on purpose: it restyles several components at once. .root.frost outweighs their own
+ * (scoped) rules.
+ */
+
+.root.frost {
+  --glass-rim: rgba(255, 255, 255, 0.13);
+  --glass-light: rgba(255, 255, 255, 0.22);
+  --hover: rgba(255, 255, 255, 0.08);
+}
+
+/* Panes of glass. */
+.root.frost .address input:not(:focus),
+.root.frost .tab.active,
+.root.frost .picker,
+.root.frost .card,
+.root.frost .update {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  backdrop-filter: blur(12px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-light),
+    inset 0 0 0 1px var(--glass-rim),
+    0 2px 10px rgba(0, 0, 0, 0.16);
+}
+
+/* The space bar's active circle: a glass bead. */
+.root.frost .ws.active {
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+}

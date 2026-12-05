@@ -71,6 +71,7 @@
   <div
     class="root"
     class:still={s.reducedMotion}
+    class:frost={ws.frost}
     style:--ws={ws.color}
     style:background={background(ws)}
     style:--sidebar-width="{sidebarWidth}px"

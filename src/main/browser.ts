@@ -76,7 +76,7 @@ import { Extensions } from './extensions'
 import { fetchFavicon } from './favicon'
 import { Finder } from './find'
 import { contentsOf, folderTree, normalizeFolders, placePinned } from './folders'
-import { BASE_BG, canGlass, setGlass } from './glass'
+import { BASE_BG, canGlass, canMica, setGlass } from './glass'
 import { HTTPS_TIMEOUT_MS, allowHttp, failNextRequest, wasUpgraded } from './https'
 import { currentLang, setLanguage, systemLang, tr } from './i18n'
 import { buildAppMenu } from './menus'
@@ -149,19 +149,15 @@ function clampNum(v: unknown, min: number, max: number): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined
 }
 
+type ThemeKey = 'colors' | 'tint' | 'glass' | 'grain' | 'mica' | 'frost'
+
 /**
  * A space's look as saved: only valid colors, at most MAX_COLORS, the first one the space's color
- * (fewer than two colors is no gradient); tint, glass and grain within their limits. A value equal
- * to the default isn't kept.
+ * (fewer than two colors is no gradient); tint, glass and grain within their limits; the flags only
+ * when on. A value equal to the default isn't kept.
  */
-function sanitizeTheme(w: {
-  color?: unknown
-  colors?: unknown
-  tint?: unknown
-  glass?: unknown
-  grain?: unknown
-}): Pick<Workspace, 'colors' | 'tint' | 'glass' | 'grain'> {
-  const out: Pick<Workspace, 'colors' | 'tint' | 'glass' | 'grain'> = {}
+function sanitizeTheme(w: Partial<Record<ThemeKey | 'color', unknown>>): Pick<Workspace, ThemeKey> {
+  const out: Pick<Workspace, ThemeKey> = {}
   const color = isHexColor(w.color) ? w.color : COLORS[0].value
   if (Array.isArray(w.colors)) {
     const colors = w.colors.filter(isHexColor).slice(0, MAX_COLORS)
@@ -173,6 +169,8 @@ function sanitizeTheme(w: {
   if (glass) out.glass = glass
   const grain = clampNum(w.grain, 0, 1)
   if (grain) out.grain = grain
+  if (w.mica === true) out.mica = true
+  if (w.frost === true) out.frost = true
   return out
 }
 
@@ -866,13 +864,14 @@ export class Browser {
     const wc = this.activeContents()
     const ws = this.activeWs()
     const activeTab = ws.tabs.find((t) => t.id === ws.activeTabId)
-    setGlass(win, !!ws.glass)
+    setGlass(win, ws.glass ? (ws.mica ? 'mica' : 'acrylic') : null)
     const s: UiState = {
       activeWorkspaceId: this.state.activeWorkspaceId,
       sidebarHidden: this.state.sidebarHidden,
       sidebarWidth: this.state.sidebarWidth,
       reducedMotion: reducedMotion(),
       canGlass,
+      canMica,
       peek: this.peek,
       workspaces: this.state.workspaces,
       prompts: [...this.prompts.values()].map((p) => p.prompt),
@@ -1773,10 +1772,7 @@ export class Browser {
   }
 
   /** The color picker: called live while a color is dragged, so no menus are rebuilt here. */
-  private setWorkspaceTheme(
-    id: string,
-    theme: { colors: unknown[]; tint?: unknown; glass?: unknown; grain?: unknown },
-  ): void {
+  private setWorkspaceTheme(id: string, theme: { colors: unknown[] } & Partial<Record<ThemeKey, unknown>>): void {
     const ws = this.state.workspaces.find((w) => w.id === id)
     const first = theme.colors.find(isHexColor)
     if (!ws || !first) return
@@ -1785,6 +1781,8 @@ export class Browser {
     delete ws.tint
     delete ws.glass
     delete ws.grain
+    delete ws.mica
+    delete ws.frost
     Object.assign(ws, sanitizeTheme({ ...theme, color: first }))
     this.changed()
     this.pushMinis()

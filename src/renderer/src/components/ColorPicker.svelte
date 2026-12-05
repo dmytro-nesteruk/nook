@@ -29,6 +29,8 @@
   let tint = $state(untrack(() => ws.tint ?? TINT_DEFAULT))
   let glass = $state(untrack(() => ws.glass ?? 0))
   let grain = $state(untrack(() => ws.grain ?? 0))
+  let mica = $state(untrack(() => !!ws.mica))
+  let frost = $state(untrack(() => !!ws.frost))
   let selected = $state(0)
   let dragging = $state(false)
   let root = $state<HTMLDivElement>()
@@ -48,7 +50,7 @@
     queued = true
     requestAnimationFrame(() => {
       queued = false
-      cmd({ type: 'setWorkspaceTheme', id: ws.id, colors: [...colors], tint, glass, grain })
+      cmd({ type: 'setWorkspaceTheme', id: ws.id, colors: [...colors], tint, glass, grain, mica, frost })
     })
   }
 
@@ -183,10 +185,33 @@
       <span class="label">{t('wsColor.glass')}</span>
       <input type="range" min="0" max={GLASS_MAX} step="0.01" bind:value={glass} oninput={send} />
     </label>
+    {#if app.s.canMica && glass > 0}
+      <!-- What shows through: the windows behind, blurred, or only the wallpaper's tint. -->
+      <div class="row">
+        <span class="label">{t('wsColor.material')}</span>
+        <span class="segments" role="radiogroup" aria-label={t('wsColor.material')}>
+          {#each [false, true] as m (m)}
+            <button
+              role="radio"
+              aria-checked={mica === m}
+              class:on={mica === m}
+              onclick={() => {
+                mica = m
+                send()
+              }}>{t(m ? 'wsColor.mica' : 'wsColor.acrylic')}</button
+            >
+          {/each}
+        </span>
+      </div>
+    {/if}
   {/if}
   <label class="row tint">
     <span class="label">{t('wsColor.grain')}</span>
     <input type="range" min="0" max="1" step="0.01" bind:value={grain} oninput={send} />
+  </label>
+  <label class="row">
+    <span class="label">{t('wsColor.frost')}</span>
+    <input class="switch" type="checkbox" bind:checked={frost} onchange={send} />
   </label>
 
   <div class="presets" role="group" aria-label={t('wsColor.presets')}>
@@ -326,6 +351,59 @@
     flex: 1.4;
     min-width: 0;
     accent-color: white;
+  }
+
+  .segments {
+    display: flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.25);
+  }
+
+  .segments button {
+    padding: 2px 8px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--fg-muted);
+    font-size: 12px;
+  }
+
+  .segments button.on {
+    background: var(--active);
+    color: var(--fg);
+  }
+
+  /* A switch drawn over the checkbox. */
+  .switch {
+    appearance: none;
+    position: relative;
+    width: 30px;
+    height: 17px;
+    margin: 0;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.16);
+    transition: background 0.15s;
+  }
+
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: white;
+    transition: transform 0.15s;
+  }
+
+  .switch:checked {
+    background: color-mix(in oklab, var(--ws) 80%, white);
+  }
+
+  .switch:checked::after {
+    transform: translateX(13px);
   }
 
   .done {

@@ -78,6 +78,10 @@ export interface Workspace {
   glass?: number
   /** Film grain over the window background (0..1). None: smooth. */
   grain?: number
+  /** Windows: the see-through background is Mica (tinted by the wallpaper) instead of acrylic (the windows behind, blurred). */
+  mica?: true
+  /** The sidebar's controls look like frosted glass: a light rim, a sheen, the background blurred under them. */
+  frost?: true
   /** Icon (SPACE_ICONS in space-icons.ts); none: the first letter of the name. */
   icon?: SpaceIcon
   /** Folders of the pinned section. */
@@ -164,6 +168,8 @@ export interface UiState {
   reducedMotion: boolean
   /** The system can blur what is behind the window (Windows 11 22H2+, macOS): the transparency slider. */
   canGlass: boolean
+  /** Windows 11: the see-through background may be Mica too. */
+  canMica: boolean
   /** The sidebar is temporarily shown even though it is hidden. */
   peek: boolean
   workspaces: Workspace[]
@@ -326,7 +332,16 @@ export type Command =
   /** null: no icon (the first letter of the name). */
   | { type: 'setWorkspaceIcon'; id: string; icon: string | null }
   /** The color picker: 1–3 colors (more than one: a gradient) and the tint. */
-  | { type: 'setWorkspaceTheme'; id: string; colors: string[]; tint: number; glass: number; grain: number }
+  | {
+      type: 'setWorkspaceTheme'
+      id: string
+      colors: string[]
+      tint: number
+      glass: number
+      grain: number
+      mica: boolean
+      frost: boolean
+    }
   | { type: 'workspaceMenu'; id: string }
   | { type: 'shieldMenu' }
   | { type: 'permissionDecision'; id: string; allow: boolean; remember: boolean }
