@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
+
   import { LANG_NAMES, type LangSetting, type MessageKey } from '../../shared/i18n'
   import {
     DNS_NAMES,
@@ -53,6 +55,25 @@
   })
 
   const folder = $derived(s ? (s.downloads.dir ?? s.systemDownloadsDir) : '')
+
+  // Import from Arc: which spaces are chosen (all, for each newly opened file) and whether to take open tabs.
+  const ARC_PATH = isMac
+    ? '~/Library/Application Support/Arc'
+    : '%LOCALAPPDATA%\\Packages\\TheBrowserCompany.Arc_…\\LocalCache\\Local\\Arc'
+  let arcChosen = $state<string[]>([])
+  let arcUnpinned = $state(false)
+  const arcPreview = $derived(s?.arc.status === 'preview' ? s.arc : null)
+  // Keyed on the file's contents, not the state object: the main process sends a new one on every
+  // settings change (an update check etc.), and the choice must survive that.
+  const arcKey = $derived(arcPreview ? arcPreview.file + ':' + arcPreview.spaces.map((sp) => sp.id).join() : '')
+  $effect(() => {
+    void arcKey
+    arcChosen = untrack(() => arcPreview?.spaces.map((sp) => sp.id) ?? [])
+    arcUnpinned = false
+  })
+  function toggleArc(id: string): void {
+    arcChosen = arcChosen.includes(id) ? arcChosen.filter((x) => x !== id) : [...arcChosen, id]
+  }
 </script>
 
 <svelte:window {onkeydown} />
@@ -120,6 +141,64 @@
                 <span>
                   <span class="title">{t('default.unavailable')}</span>
                   <span class="hint">{t(isMac ? 'default.unavailableHint.mac' : 'default.unavailableHint')}</span>
+                </span>
+              </div>
+            {/if}
+          </div>
+
+          <h2 class="next">{t('arc.title')}</h2>
+          <p class="lead">{t('arc.lead')}</p>
+          <div class="options">
+            {#if arcPreview}
+              <p class="hint">{t('arc.found', { file: arcPreview.file })}</p>
+              {#each arcPreview.spaces as sp (sp.id)}
+                <label class="option" class:checked={arcChosen.includes(sp.id)}>
+                  <input type="checkbox" checked={arcChosen.includes(sp.id)} onchange={() => toggleArc(sp.id)} />
+                  <span>
+                    <span class="title"><span class="dot" style:background={sp.color}></span>{sp.title}</span>
+                    <span class="hint">
+                      {t('arc.counts', { pinned: sp.pinned, folders: sp.folders, unpinned: sp.unpinned })}
+                    </span>
+                  </span>
+                </label>
+              {/each}
+              <label class="option" class:checked={arcUnpinned}>
+                <input type="checkbox" bind:checked={arcUnpinned} />
+                <span>
+                  <span class="title">{t('arc.unpinned')}</span>
+                  <span class="hint">{t('arc.unpinnedHint')}</span>
+                </span>
+              </label>
+              <span class="buttons top">
+                <button
+                  disabled={!arcChosen.length}
+                  onclick={() => cmd({ type: 'arcImport', spaceIds: [...arcChosen], unpinned: arcUnpinned })}
+                  >{t('arc.import')}</button
+                >
+                <button class="link" onclick={() => cmd({ type: 'arcReset' })}>{t('arc.cancel')}</button>
+              </span>
+            {:else if s.arc.status === 'done'}
+              <div class="option checked">
+                <span class="ok"><Icon name="check" size={16} /></span>
+                <span class="grow">
+                  <span class="title">{t('arc.done', { spaces: s.arc.spaces, tabs: s.arc.tabs })}</span>
+                  <span class="buttons">
+                    <button class="link" onclick={() => cmd({ type: 'arcReset' })}>{t('arc.again')}</button>
+                  </span>
+                </span>
+              </div>
+            {:else}
+              <div class="option">
+                <span class="grow">
+                  {#if s.arc.status === 'error'}
+                    <span class="title warn">{t('arc.error')}</span>
+                  {/if}
+                  <span class="hint">{t('arc.where')}</span>
+                  <span class="folder"><span class="path" title={ARC_PATH}>{ARC_PATH}</span></span>
+                  <span class="hint">{t(isMac ? 'arc.hidden.mac' : 'arc.hidden')}</span>
+                  <span class="buttons">
+                    <button onclick={() => cmd({ type: 'arcChoose' })}>{t('arc.choose')}</button>
+                  </span>
                 </span>
               </div>
             {/if}
@@ -483,6 +562,19 @@
 
   .buttons.top {
     margin-top: 0;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 7px;
+    border-radius: 50%;
+    vertical-align: 1px;
+  }
+
+  .buttons button:disabled {
+    opacity: 0.5;
   }
 
   .ok {

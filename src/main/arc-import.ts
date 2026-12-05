@@ -1,0 +1,246 @@
+// Import from Arc: spaces, pinned tabs (with folders) and open tabs from Arc's sidebar file
+// StorableSidebar.json, which the user picks by hand. Passwords, history and cookies aren't imported.
+//
+// The format isn't documented; what is relied on:
+// - sidebar.containers[]: one of them has `spaces` and `items`. Both are lists where an entity's id
+//   (a string) is followed by the entity itself ({ id, ... }); here only the objects with an id count.
+// - a space: { id, title, containerIDs, customInfo }. containerIDs pairs a label with an item id:
+//   "pinned", "<id>", "unpinned", "<id>" (newer versions: { pinned: {} } instead of the string).
+// - an item: { id, title, childrenIds, data }, where data says what it is: data.tab
+//   { savedURL, savedTitle } — a tab, data.list — a folder, data.itemContainer — the pinned/unpinned
+//   container, data.splitView — a split view (its tabs are imported as separate tabs); the rest
+//   (notes, easels…) is skipped.
+// Anything unexpected is skipped rather than failing the whole import.
+import { type ArcSpaceSummary, COLORS, type Folder, type Tab, type Workspace } from '../shared/types'
+
+export type ArcNode =
+  { kind: 'tab'; title: string; url: string } | { kind: 'folder'; title: string; children: ArcNode[] }
+
+export interface ArcSpace {
+  id: string
+  title: string
+  /** The space's color as #rrggbb, if found. */
+  color: string | null
+  pinned: ArcNode[]
+  unpinned: ArcNode[]
+}
+
+type Json = Record<string, unknown>
+
+const MAX_TABS = 2000
+const MAX_DEPTH = 32
+const TITLE_MAX = 200
+
+const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
+
+/** Only regular web pages: no arc://, chrome-extension://, file:// etc. */
+function webUrl(v: unknown): string | null {
+  const s = str(v)
+  if (!s) return null
+  try {
+    const u = new URL(s)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null
+  } catch {
+    return null
+  }
+}
+
+/** The entities of an "id, object, id, object" list, by id. */
+function entities(list: unknown): Map<string, Json> {
+  const out = new Map<string, Json>()
+  if (Array.isArray(list)) for (const e of list) if (isObj(e) && str(e.id)) out.set(e.id as string, e)
+  return out
+}
+
+/** The first { red, green, blue } found (depth first) in a space's settings, as #rrggbb. */
+function findColor(v: unknown, depth = 0): string | null {
+  if (depth > 12) return null
+  if (Array.isArray(v)) {
+    for (const x of v) {
+      const c = findColor(x, depth + 1)
+      if (c) return c
+    }
+    return null
+  }
+  if (!isObj(v)) return null
+  const { red, green, blue } = v
+  if (typeof red === 'number' && typeof green === 'number' && typeof blue === 'number') {
+    // Arc stores 0..1 (extended sRGB can go a little beyond); some fields are 0..255.
+    const scale = Math.max(red, green, blue) > 1.5 ? 1 : 255
+    const hex = (n: number): string =>
+      Math.round(Math.min(255, Math.max(0, n * scale)))
+        .toString(16)
+        .padStart(2, '0')
+    return `#${hex(red)}${hex(green)}${hex(blue)}`
+  }
+  for (const x of Object.values(v)) {
+    const c = findColor(x, depth + 1)
+    if (c) return c
+  }
+  return null
+}
+
+/** The nearest of Nook's space colors. */
+export function nearestColor(hex: string | null, fallback: number): string {
+  const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return COLORS[fallback % COLORS.length].value
+  const [r, g, b] = rgb(hex)
+  let best: string = COLORS[0].value
+  let bestD = Infinity
+  for (const c of COLORS) {
+    const [cr, cg, cb] = rgb(c.value)
+    const d = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2
+    if (d < bestD) {
+      bestD = d
+      best = c.value
+    }
+  }
+  return best
+}
+
+/** The pinned/unpinned container ids of a space. */
+function containerIds(space: Json): { pinned: string | null; unpinned: string | null } {
+  const out = { pinned: null as string | null, unpinned: null as string | null }
+  const list = Array.isArray(space.containerIDs) ? space.containerIDs : []
+  let label: 'pinned' | 'unpinned' | null = null
+  for (const e of list) {
+    if (e === 'pinned' || e === 'unpinned') label = e
+    else if (isObj(e) && ('pinned' in e || 'unpinned' in e)) label = 'pinned' in e ? 'pinned' : 'unpinned'
+    else if (label && typeof e === 'string') {
+      out[label] = e
+      label = null
+    }
+  }
+  return out
+}
+
+/**
+ * Parses StorableSidebar.json. Throws if it isn't an Arc sidebar at all; spaces without
+ * anything to import are kept (they can be empty in Arc too).
+ */
+export function parseArc(raw: unknown): ArcSpace[] {
+  const containers = isObj(raw) && isObj(raw.sidebar) ? raw.sidebar.containers : null
+  const main = Array.isArray(containers) ? containers.find((c) => isObj(c) && Array.isArray(c.spaces)) : null
+  if (!isObj(main)) throw new Error('not an Arc sidebar')
+  const spaces = entities(main.spaces)
+  const items = entities(main.items)
+  let tabs = 0
+
+  const nodes = (ids: unknown, seen: Set<string>, depth: number): ArcNode[] => {
+    const out: ArcNode[] = []
+    if (!Array.isArray(ids) || depth > MAX_DEPTH) return out
+    for (const id of ids) {
+      if (typeof id !== 'string' || seen.has(id) || tabs >= MAX_TABS) continue
+      const item = items.get(id)
+      if (!item) continue
+      seen.add(id)
+      const data = isObj(item.data) ? item.data : {}
+      if (isObj(data.tab)) {
+        const url = webUrl(data.tab.savedURL)
+        if (!url) continue
+        tabs++
+        const title = str(item.title) ?? str(data.tab.savedTitle) ?? new URL(url).hostname
+        out.push({ kind: 'tab', title: title.slice(0, TITLE_MAX), url })
+      } else if ('list' in data) {
+        const title = str(item.title) ?? 'Folder'
+        out.push({ kind: 'folder', title: title.slice(0, 60), children: nodes(item.childrenIds, seen, depth + 1) })
+      } else if ('splitView' in data || 'itemContainer' in data) {
+        out.push(...nodes(item.childrenIds, seen, depth + 1))
+      }
+    }
+    return out
+  }
+
+  const out: ArcSpace[] = []
+  for (const [id, space] of spaces) {
+    const { pinned, unpinned } = containerIds(space)
+    const seen = new Set<string>()
+    const kids = (cid: string | null): unknown => (cid ? items.get(cid)?.childrenIds : null)
+    out.push({
+      id,
+      title: (str(space.title) ?? `Arc ${out.length + 1}`).slice(0, 40),
+      color: findColor(space.customInfo),
+      pinned: nodes(kids(pinned), seen, 0),
+      // Open tabs aren't foldered in Arc: anything nested there is flattened.
+      unpinned: flatten(nodes(kids(unpinned), seen, 0)),
+    })
+  }
+  return out
+}
+
+function flatten(list: ArcNode[]): ArcNode[] {
+  return list.flatMap((n) => (n.kind === 'tab' ? [n] : flatten(n.children)))
+}
+
+function count(list: ArcNode[]): { tabs: number; folders: number } {
+  let tabs = 0
+  let folders = 0
+  for (const n of list) {
+    if (n.kind === 'tab') tabs++
+    else {
+      const c = count(n.children)
+      folders += 1 + c.folders
+      tabs += c.tabs
+    }
+  }
+  return { tabs, folders }
+}
+
+export function summarize(spaces: ArcSpace[]): ArcSpaceSummary[] {
+  return spaces.map((s, i) => {
+    const p = count(s.pinned)
+    return {
+      id: s.id,
+      title: s.title,
+      color: nearestColor(s.color, i),
+      pinned: p.tabs,
+      folders: p.folders,
+      unpinned: s.unpinned.length,
+    }
+  })
+}
+
+/** A Nook space from an Arc space. Nothing is loaded: tabs load when clicked. */
+export function toWorkspace(space: ArcSpace, color: string, withUnpinned: boolean, uid: () => string): Workspace {
+  const tabs: Tab[] = []
+  const folders: Folder[] = []
+  const pinnedOrder: string[] = []
+  const walk = (list: ArcNode[], parentId: string | null): void => {
+    for (const n of list) {
+      const id = uid()
+      pinnedOrder.push(id)
+      if (n.kind === 'tab') {
+        tabs.push({
+          id,
+          url: n.url,
+          title: n.title,
+          favicon: null,
+          pinned: true,
+          pinnedUrl: n.url,
+          ...(parentId ? { folderId: parentId } : {}),
+        })
+      } else {
+        folders.push({ id, name: n.title, parentId, collapsed: true })
+        walk(n.children, id)
+      }
+    }
+  }
+  walk(space.pinned, null)
+  if (withUnpinned) {
+    for (const n of space.unpinned) {
+      if (n.kind === 'tab') tabs.push({ id: uid(), url: n.url, title: n.title, favicon: null, pinned: false })
+    }
+  }
+  return {
+    id: uid(),
+    name: space.title,
+    color,
+    activeTabId: null,
+    tabs,
+    permissions: {},
+    splits: [],
+    folders,
+    pinnedOrder,
+  }
+}

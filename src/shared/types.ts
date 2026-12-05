@@ -240,7 +240,27 @@ export interface SettingsState {
   lang: Lang
   /** The language 'system' resolves to. */
   systemLang: Lang
+  arc: ArcImportState
 }
+
+/** An Arc space as the settings window shows it before importing (main/arc-import.ts). */
+export interface ArcSpaceSummary {
+  id: string
+  title: string
+  /** The nearest Nook color. */
+  color: string
+  pinned: number
+  folders: number
+  /** Open (not pinned) tabs. */
+  unpinned: number
+}
+
+/** Import from Arc: nothing yet, a file that isn't Arc's, what was found in it, or done. */
+export type ArcImportState =
+  | { status: 'idle' }
+  | { status: 'error' }
+  | { status: 'preview'; file: string; spaces: ArcSpaceSummary[] }
+  | { status: 'done'; spaces: number; tabs: number }
 
 /** A file download. Lives only in memory: download history is never written to disk. */
 export interface DownloadInfo {
@@ -309,6 +329,10 @@ export type Command =
   | { type: 'chooseDownloadsDir' }
   | { type: 'resetDownloadsDir' }
   | { type: 'closeSettings' }
+  /** Import from Arc: pick StorableSidebar.json; import the chosen spaces; close the preview. */
+  | { type: 'arcChoose' }
+  | { type: 'arcImport'; spaceIds: string[]; unpinned: boolean }
+  | { type: 'arcReset' }
   | { type: 'removeExtension'; id: string }
   /** Open the Chrome Web Store in a tab. */
   | { type: 'openWebStore' }

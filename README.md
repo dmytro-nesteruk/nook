@@ -90,6 +90,14 @@ The profile (spaces, tabs, cookies) of an installed Nook is `%APPDATA%\Nook`
 (macOS: `~/Library/Application Support/Nook`). Running from source (`pnpm dev`/`pnpm start`) uses
 a separate profile `Nook Dev` next to it, so both can run at the same time.
 
+### Import from Arc
+
+Settings → General → "Import from Arc": pick Arc's `StorableSidebar.json`
+(Windows: `%LOCALAPPDATA%\Packages\TheBrowserCompany.Arc_…\LocalCache\Local\Arc`,
+macOS: `~/Library/Application Support/Arc`). The chosen spaces become new spaces with their pinned tabs
+and folders (optionally the open tabs too); nothing existing changes. Passwords, history and cookies
+aren't imported. The format isn't documented: `src/main/arc-import.ts` skips whatever it doesn't recognize.
+
 ## Privacy
 
 - Each space has its own session: its own cookies, logins, cache and storage.

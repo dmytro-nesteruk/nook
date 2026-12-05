@@ -1,6 +1,7 @@
 // Browser core: window, spaces, tabs (each tab is a separate WebContentsView).
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 
 import {
@@ -39,6 +40,7 @@ import {
 } from '../shared/types'
 import type {
   AddressMode,
+  ArcImportState,
   Command,
   DefaultBrowserStatus,
   DnsProvider,
@@ -58,6 +60,7 @@ import type {
   Workspace,
 } from '../shared/types'
 import { allowlistEntry, onBlocked, setAllowlist } from './adblock'
+import { type ArcSpace, parseArc, summarize, toWorkspace } from './arc-import'
 import { defaultBrowserStatus, makeDefaultBrowser } from './default-browser'
 import { applyDns } from './dns'
 import { Downloads } from './downloads'
@@ -327,6 +330,8 @@ export class Browser {
   )
   /** Last answer to "is Nook the default browser" (the check is asynchronous). */
   private defaultBrowser: DefaultBrowserStatus = 'unavailable'
+  /** Import from Arc: what the settings window shows, and the parsed file until the import. */
+  private arc: { state: ArcImportState; spaces: ArcSpace[] } = { state: { status: 'idle' }, spaces: [] }
   /** Chrome extensions in persistent spaces. */
   private readonly extensions = new Extensions({
     createTab: (ses, url, active) => this.extensionTab(ses, url, active),
@@ -1938,6 +1943,7 @@ export class Browser {
       language: this.state.language,
       lang: currentLang(),
       systemLang: systemLang(),
+      arc: this.arc.state,
     }
   }
 
@@ -2026,7 +2032,65 @@ export class Browser {
         return this.setDownloads({ dir: null })
       case 'closeSettings':
         return this.settingsWin.close()
+      case 'arcChoose':
+        return void this.arcChoose()
+      case 'arcImport':
+        if (Array.isArray(c.spaceIds)) this.arcImport(c.spaceIds.filter(isStr), !!c.unpinned)
+        return
+      case 'arcReset':
+        this.arc = { state: { status: 'idle' }, spaces: [] }
+        return this.settingsWin.push()
     }
+  }
+
+  // ---------- Import from Arc ----------
+
+  /** The user picks Arc's StorableSidebar.json (Nook doesn't look for it on its own). */
+  private async arcChoose(): Promise<void> {
+    const parent = this.settingsWin.window ?? this.win
+    if (!parent) return
+    const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
+      title: tr('arc.chooseTitle'),
+      properties: ['openFile'],
+      filters: [{ name: 'StorableSidebar.json', extensions: ['json'] }],
+    })
+    const file = filePaths[0]
+    if (canceled || !file) return
+    try {
+      // The sidebar file is a few MB at most; anything much bigger isn't it.
+      if ((await stat(file)).size > 64 * 1024 * 1024) throw new Error('too big')
+      const spaces = parseArc(JSON.parse(await readFile(file, 'utf8')))
+      this.arc = {
+        state: { status: 'preview', file: file.split(/[\\/]/).pop() ?? file, spaces: summarize(spaces) },
+        spaces,
+      }
+    } catch {
+      this.arc = { state: { status: 'error' }, spaces: [] }
+    }
+    this.settingsWin.push()
+  }
+
+  /** Adds the chosen Arc spaces as new spaces (before the temporary one); nothing existing changes. */
+  private arcImport(ids: string[], withUnpinned: boolean): void {
+    if (this.arc.state.status !== 'preview') return
+    const summary = this.arc.state.spaces
+    let spaces = 0
+    let tabs = 0
+    for (const space of this.arc.spaces) {
+      if (!ids.includes(space.id)) continue
+      const color = summary.find((s) => s.id === space.id)?.color ?? COLORS[0].value
+      const ws = toWorkspace(space, color, withUnpinned, uid)
+      normalizeFolders(ws)
+      const n = this.state.workspaces.filter((w) => !w.temporary).length
+      this.state.workspaces.splice(n, 0, ws)
+      this.prepareSession(ws, session.fromPartition(partitionFor(ws)))
+      spaces++
+      tabs += ws.tabs.length
+    }
+    this.arc = { state: { status: 'done', spaces, tabs }, spaces: [] }
+    this.changed()
+    this.pushMinis()
+    this.settingsWin.push()
   }
   /** Adds a site to exceptions or removes it, and reloads its tabs in the active space. */
   private toggleAdblock(site: string): void {
