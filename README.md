@@ -108,6 +108,12 @@ aren't imported. The format isn't documented: `src/main/arc-import.ts` skips wha
 - Packaged app: cookies on disk are encrypted (DPAPI); `--inspect`, `NODE_OPTIONS`
   and running as Node are disabled; `app.asar` integrity is verified.
 - `Sec-GPC` and `DNT` headers, no telemetry, no "Electron" in the User-Agent.
+- Signing in to Google: Google refuses sign-in in embedded Chromium ("This browser or app may not
+  be secure"), so for `accounts.google.com` only Nook sends a current Firefox User-Agent and no
+  Chromium client hints (`Sec-CH-UA*`), as other Electron browsers do. Every other site, Gmail and the
+  rest of Google included, sees the usual User-Agent. See `src/main/google-signin.ts`.
+- macOS: passkeys (iCloud Keychain, Touch ID) need an Apple-signed app, so Nook fails passkey
+  requests at once (`src/preload/site.ts`) and sites offer another way to sign in instead of hanging.
 - Update check — a request to GitHub every 6 hours; nothing is downloaded without "Update".
 - Permissions (camera, microphone, geolocation, notifications) are denied by default.
 - WebRTC doesn't expose local IP addresses; spell checking (which contacts Google) is disabled.
