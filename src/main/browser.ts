@@ -32,11 +32,16 @@ import { type SpaceIcon, isSpaceIcon } from '../shared/space-icons'
 import {
   COLORS,
   DNS_PROVIDERS,
+  MAX_COLORS,
   PERMISSION_KEYS,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   SIDEBAR_SLIDE_MS,
   SIDEBAR_WIDTH,
+  TINT_DEFAULT,
+  TINT_MAX,
+  TINT_MIN,
+  isHexColor,
   permissionName,
 } from '../shared/types'
 import type {
@@ -137,6 +142,23 @@ function clampSidebar(v: unknown): number {
   return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, v)))
 }
 
+/**
+ * A space's gradient and tint as saved: only valid colors, at most MAX_COLORS, the first one
+ * the space's color; fewer than two colors is no gradient. The tint within its limits.
+ */
+function sanitizeTheme(w: { color?: unknown; colors?: unknown; tint?: unknown }): Pick<Workspace, 'colors' | 'tint'> {
+  const out: Pick<Workspace, 'colors' | 'tint'> = {}
+  const color = isHexColor(w.color) ? w.color : COLORS[0].value
+  if (Array.isArray(w.colors)) {
+    const colors = w.colors.filter(isHexColor).slice(0, MAX_COLORS)
+    if (colors.length > 1) out.colors = [color, ...colors.slice(1)]
+  }
+  if (typeof w.tint === 'number' && Number.isFinite(w.tint)) {
+    out.tint = Math.min(TINT_MAX, Math.max(TINT_MIN, w.tint))
+  }
+  return out
+}
+
 /** The system asks for less motion (Windows: "Animation effects" off; macOS: "Reduce motion"). */
 const reducedMotion = (): boolean => systemPreferences.getAnimationSettings().prefersReducedMotion
 
@@ -213,7 +235,7 @@ function sanitize(raw: Json): PersistedState {
     .map((w: Json) => ({
       id: w.id,
       name: isStr(w.name) && w.name.trim() ? w.name : tr('ws.fallbackName'),
-      color: isStr(w.color) ? w.color : COLORS[0].value,
+      color: isHexColor(w.color) ? w.color : COLORS[0].value,
       activeTabId: isStr(w.activeTabId) ? w.activeTabId : null,
       permissions: sanitizePermissions(w.permissions),
       splits: [],
@@ -229,6 +251,7 @@ function sanitize(raw: Json): PersistedState {
         : [],
       pinnedOrder: Array.isArray(w.pinnedOrder) ? w.pinnedOrder.filter(isStr) : [],
       ...(isSpaceIcon(w.icon) ? { icon: w.icon } : {}),
+      ...sanitizeTheme(w),
       tabs: Array.isArray(w.tabs)
         ? w.tabs
             .filter((t: Json) => t && isStr(t.id) && isStr(t.url))
@@ -950,6 +973,9 @@ export class Browser {
         return
       case 'setWorkspaceIcon':
         if (isStr(c.id) && (c.icon === null || isSpaceIcon(c.icon))) this.setWorkspaceIcon(c.id, c.icon)
+        return
+      case 'setWorkspaceTheme':
+        if (isStr(c.id) && Array.isArray(c.colors)) this.setWorkspaceTheme(c.id, c.colors, c.tint)
         return
       case 'workspaceMenu':
         if (isStr(c.id)) this.workspaceMenu(c.id)
@@ -1727,6 +1753,21 @@ export class Browser {
     this.win.webContents.send('start-rename', ws.id)
   }
 
+  /** The color picker: called live while a color is dragged, so no menus are rebuilt here. */
+  private setWorkspaceTheme(id: string, colors: unknown[], tint: unknown): void {
+    const ws = this.state.workspaces.find((w) => w.id === id)
+    const first = colors.find(isHexColor)
+    if (!ws || !first) return
+    ws.color = first
+    const theme = sanitizeTheme({ color: first, colors, tint })
+    if (theme.colors) ws.colors = theme.colors
+    else delete ws.colors
+    if (theme.tint !== undefined && theme.tint !== TINT_DEFAULT) ws.tint = theme.tint
+    else delete ws.tint
+    this.changed()
+    this.pushMinis()
+  }
+
   private setWorkspaceIcon(id: string, icon: SpaceIcon | null): void {
     const ws = this.state.workspaces.find((w) => w.id === id)
     if (!ws || ws.temporary) return
@@ -2333,16 +2374,12 @@ export class Browser {
           ]),
       {
         label: tr('ws.color'),
-        submenu: COLORS.map((c) => ({
-          label: tr(c.key),
-          type: 'radio' as const,
-          checked: ws.color === c.value,
-          click: () => {
-            ws.color = c.value
-            this.changed()
-            this.pushMinis()
-          },
-        })),
+        click: () => {
+          this.switchWorkspace(id)
+          this.win?.webContents.focus()
+          this.sendState()
+          this.win?.webContents.send('color-picker', id)
+        },
       },
       { type: 'separator' },
       ws.temporary

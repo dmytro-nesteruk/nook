@@ -3,6 +3,7 @@
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import AddressBar from './AddressBar.svelte'
+  import ColorPicker from './ColorPicker.svelte'
   import Downloads from './Downloads.svelte'
   import Icon from './Icon.svelte'
   import IconPicker from './IconPicker.svelte'
@@ -90,6 +91,9 @@
   <WorkspaceHeader {ws} hasTabs={tabs.length > 0} />
   {#if app.iconPicker === ws.id && !ws.temporary}
     <IconPicker {ws} />
+  {/if}
+  {#if app.colorPicker === ws.id}
+    <ColorPicker {ws} />
   {/if}
   <div class="scroll">
     <PinnedTree {ws} {s} />

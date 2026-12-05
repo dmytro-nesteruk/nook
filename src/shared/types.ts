@@ -64,6 +64,13 @@ export interface Workspace {
   permissions: Record<string, SitePermissions>
   /** Split views: groups of tabs shown side by side. */
   splits: Split[]
+  /**
+   * A gradient of 2–3 colors (#rrggbb) for the window background, as in Arc; colors[0] is `color`.
+   * None: the plain `color`. `color` alone is the accent everywhere else (frames, marks, buttons).
+   */
+  colors?: string[]
+  /** How strongly the color tints the window background (TINT_MIN..TINT_MAX); none: TINT_DEFAULT. */
+  tint?: number
   /** Icon (SPACE_ICONS in space-icons.ts); none: the first letter of the name. */
   icon?: SpaceIcon
   /** Folders of the pinned section. */
@@ -309,6 +316,8 @@ export type Command =
   | { type: 'renameWorkspace'; id: string; name: string }
   /** null: no icon (the first letter of the name). */
   | { type: 'setWorkspaceIcon'; id: string; icon: string | null }
+  /** The color picker: 1–3 colors (more than one: a gradient) and the tint. */
+  | { type: 'setWorkspaceTheme'; id: string; colors: string[]; tint: number }
   | { type: 'workspaceMenu'; id: string }
   | { type: 'shieldMenu' }
   | { type: 'permissionDecision'; id: string; allow: boolean; remember: boolean }
@@ -419,6 +428,15 @@ export type OverlayMessage = OverlayState & { lang: Lang }
 
 export type AddressMode = 'new' | 'edit'
 
+/** A space's colors: at most this many (a gradient), and how strongly they tint the background. */
+export const MAX_COLORS = 3
+export const TINT_DEFAULT = 0.26
+export const TINT_MIN = 0.1
+export const TINT_MAX = 0.6
+
+export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
+
+/** Preset space colors (new spaces cycle through them; the color picker offers them first). */
 export const COLORS = [
   { key: 'color.violet', value: '#7c5cff' },
   { key: 'color.red', value: '#ff5d6c' },

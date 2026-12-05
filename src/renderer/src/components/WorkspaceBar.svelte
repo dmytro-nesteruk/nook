@@ -3,6 +3,7 @@
   import { t } from '../lib/i18n.svelte'
   import { keys } from '../lib/platform'
   import { cmd } from '../lib/state.svelte'
+  import { swatch } from '../lib/theme'
   import Icon from './Icon.svelte'
   import SpaceGlyph from './SpaceGlyph.svelte'
 
@@ -24,6 +25,8 @@
         class:active={w.id === s.activeWorkspaceId}
         class:temp={w.temporary}
         style:--c={w.color}
+        style:--sw={swatch(w)}
+        style:--sw-dim={swatch(w, 30)}
         title={(w.temporary ? t('wsBar.tempTitle', { name: w.name }) : w.name) +
           (i < 9 ? ` (${keys(`Ctrl+${i + 1}`)})` : '')}
         onclick={() => cmd({ type: 'switchWorkspace', id: w.id })}
@@ -86,7 +89,7 @@
   }
 
   .ws {
-    background: color-mix(in oklab, var(--c) 30%, transparent);
+    background: var(--sw-dim);
     color: var(--fg);
     opacity: 0.65;
   }
@@ -97,7 +100,7 @@
 
   .ws.active {
     opacity: 1;
-    background: var(--c);
+    background: var(--sw);
     box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
   }
 

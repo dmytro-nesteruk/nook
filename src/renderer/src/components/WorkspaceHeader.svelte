@@ -4,6 +4,7 @@
   import type { Workspace } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
+  import { swatch } from '../lib/theme'
   import SpaceGlyph from './SpaceGlyph.svelte'
 
   let { ws, hasTabs }: { ws: Workspace; hasTabs: boolean } = $props()
@@ -46,7 +47,7 @@
 
 <div class="header">
   {#if ws.temporary}
-    <span class="dot" style:background={ws.color}></span>
+    <span class="dot" style:background={swatch(ws)}></span>
   {:else}
     <!-- The space's icon (or its color dot): opens the icon picker under the header. -->
     <button
@@ -55,12 +56,15 @@
       style:color={ws.color}
       data-icon-toggle
       title={t('wsIcon.change')}
-      onclick={() => (app.iconPicker = app.iconPicker === ws.id ? null : ws.id)}
+      onclick={() => {
+        app.colorPicker = null
+        app.iconPicker = app.iconPicker === ws.id ? null : ws.id
+      }}
     >
       {#if ws.icon}
         <SpaceGlyph {ws} size={15} />
       {:else}
-        <span class="dot" style:background={ws.color}></span>
+        <span class="dot" style:background={swatch(ws)}></span>
       {/if}
     </button>
   {/if}

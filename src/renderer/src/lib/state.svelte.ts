@@ -13,6 +13,8 @@ export const app = $state({
   renameRequest: null as string | null,
   /** the space whose icon picker is open (under the space's header) */
   iconPicker: null as string | null,
+  /** the space whose color picker is open (under the space's header) */
+  colorPicker: null as string | null,
   /** the sidebar width while its edge is dragged (until the main process confirms it) */
   sidebarWidth: null as number | null,
 })
@@ -27,8 +29,14 @@ window.nook.on('focus-address', (mode) => {
 window.nook.on('start-rename', (id) => {
   app.renameRequest = id
 })
+// One picker at a time under the header.
 window.nook.on('icon-picker', (id) => {
+  app.colorPicker = null
   app.iconPicker = id
+})
+window.nook.on('color-picker', (id) => {
+  app.iconPicker = null
+  app.colorPicker = id
 })
 
 export const cmd = (command: Command): void => window.nook.cmd(command)

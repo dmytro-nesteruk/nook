@@ -247,46 +247,6 @@ function spaceColor(customInfo: unknown): string | null {
   return findColor(palette?.midTone) ?? findColor(theme)
 }
 
-/** Hue (0..360) and saturation (0..1, as in HSL) of #rrggbb. */
-function hueSat(hex: string): { h: number; s: number } {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const d = max - min
-  const l = (max + min) / 2
-  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1))
-  let h = 0
-  if (d) {
-    if (max === r) h = ((g - b) / d) % 6
-    else if (max === g) h = (b - r) / d + 2
-    else h = (r - g) / d + 4
-  }
-  return { h: (h * 60 + 360) % 360, s }
-}
-
-/**
- * The nearest of Nook's space colors, by hue: Arc's themes are often pastel or dark, and by plain RGB
- * distance those come out gray. Nearly unsaturated colors are gray.
- */
-export function nearestColor(hex: string | null, fallback: number): string {
-  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return COLORS[fallback % COLORS.length].value
-  const gray: string = COLORS.find((c) => c.key === 'color.gray')!.value
-  const { h, s } = hueSat(hex)
-  if (s < 0.15) return gray
-  let best = gray
-  let bestD = Infinity
-  for (const c of COLORS) {
-    if (c.value === gray) continue
-    const diff = Math.abs(hueSat(c.value).h - h)
-    const d = Math.min(diff, 360 - diff)
-    if (d < bestD) {
-      bestD = d
-      best = c.value
-    }
-  }
-  return best
-}
-
 /** The pinned/unpinned container ids of a space. */
 function containerIds(space: Json): { pinned: string | null; unpinned: string | null } {
   const out = { pinned: null as string | null, unpinned: null as string | null }
@@ -382,7 +342,8 @@ export function summarize(spaces: ArcSpace[]): ArcSpaceSummary[] {
     return {
       id: s.id,
       title: s.title,
-      color: nearestColor(s.color, i),
+      // Arc's own color (any color works in Nook); spaces with Arc's default theme get the presets in turn.
+      color: s.color ?? COLORS[i % COLORS.length].value,
       pinned: p.tabs,
       folders: p.folders,
       unpinned: s.unpinned.length,

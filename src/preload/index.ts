@@ -5,7 +5,16 @@ import { injectBrowserAction } from 'electron-chrome-extensions/browser-action'
 
 import type { Command } from '../shared/types'
 
-const CHANNELS = new Set(['state', 'focus-address', 'start-rename', 'icon-picker', 'overlay', 'settings', 'mini'])
+const CHANNELS = new Set([
+  'state',
+  'focus-address',
+  'start-rename',
+  'icon-picker',
+  'color-picker',
+  'overlay',
+  'settings',
+  'mini',
+])
 
 contextBridge.exposeInMainWorld('nook', {
   // 'win32' | 'darwin' | …: the UI differs a little (window buttons, ⌘ instead of Ctrl).
