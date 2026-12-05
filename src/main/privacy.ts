@@ -10,6 +10,8 @@
 //
 // Site permissions (camera, geolocation…) are set up by Browser: it needs the tabs,
 // the UI and the space's saved decisions. See permissions.ts.
+import { join } from 'node:path'
+
 import type { Session } from 'electron'
 
 import { enableAdblock, filterHeaders, filterRequest } from './adblock'
@@ -42,4 +44,9 @@ export function harden(ses: Session): void {
 
   // The blocker's cosmetic filters (a preload script in pages).
   enableAdblock(ses)
+
+  // macOS: passkey requests fail at once instead of hanging (see preload/site.ts).
+  if (process.platform === 'darwin') {
+    ses.registerPreloadScript({ type: 'frame', filePath: join(__dirname, '../preload/site.js') })
+  }
 }

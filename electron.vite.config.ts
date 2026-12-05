@@ -10,6 +10,13 @@ export default defineConfig({
       // The preload runs in a sandbox and can't load a module from node_modules at runtime:
       // the extension buttons code is bundled into the preload itself.
       externalizeDeps: { exclude: ['electron-chrome-extensions'] },
+      rollupOptions: {
+        // index: our windows (UI, settings, mini window bar); site: web pages on macOS (passkeys).
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          site: resolve(__dirname, 'src/preload/site.ts'),
+        },
+      },
     },
   },
   renderer: {
