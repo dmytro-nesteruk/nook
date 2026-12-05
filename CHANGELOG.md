@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.2](https://github.com/dmytro-nesteruk/nook/compare/v0.4.1...v0.4.2) (2026-12-05)
+
+### Bug Fixes
+
+* **google:** sign in to Google as Firefox ([eaf2133](https://github.com/dmytro-nesteruk/nook/commit/eaf2133de9a1f43604fe2d9b525107953ebe4c36))
+
 ## [0.4.1](https://github.com/dmytro-nesteruk/nook/compare/v0.4.0...v0.4.1) (2026-12-05)
 
 ### Bug Fixes
