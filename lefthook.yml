@@ -1,0 +1,26 @@
+# Git hooks. Installed by `pnpm install` (the "prepare" script runs `lefthook install`).
+# Skip them once: LEFTHOOK=0 git commit …
+
+# Before a commit: format and lint only the staged files; Prettier's fixes are staged again.
+pre-commit:
+  piped: true
+  jobs:
+    - name: prettier
+      glob: '*.{ts,mts,cts,js,mjs,cjs,svelte,json,md,yml,yaml,css,html}'
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    - name: eslint
+      glob: '*.{ts,mts,cts,js,mjs,cjs,svelte}'
+      run: pnpm exec eslint --no-warn-ignored {staged_files}
+
+# The commit message must be a Conventional Commit (commitlint.config.mjs).
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}
+
+# Before a push: the whole project must typecheck.
+pre-push:
+  jobs:
+    - name: typecheck
+      run: pnpm typecheck

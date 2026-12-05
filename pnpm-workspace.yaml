@@ -1,5 +1,7 @@
 allowBuilds:
   electron: true
   electron-winstaller: false
+  # Git hooks are installed by the "prepare" script (lefthook install), not by a postinstall.
+  lefthook: false
 minimumReleaseAgeExclude:
   - '@sveltejs/vite-plugin-svelte@7.3.3'

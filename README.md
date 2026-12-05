@@ -38,13 +38,37 @@ winget install GitHub.cli
 gh auth login --web --git-protocol https
 ```
 
-Each release:
+Each release (from `main`, with everything committed and pushed):
 
 ```powershell
-# 1. Bump "version" in package.json (e.g. 0.1.0 → 0.1.1) and commit
 $env:GH_TOKEN = gh auth token   # only in this terminal window, not written to the project
-corepack pnpm release           # builds and uploads Nook-Setup-<version>.exe and latest.yml to release v<version>
+pnpm release                    # asks for confirmation at every step
 ```
+
+`pnpm release` ([release-it](https://github.com/release-it/release-it), `.release-it.json`):
+
+1. checks the project: `lint`, `format:check`, `typecheck`;
+2. picks the next version from the commits since the last tag (`fix:` → 0.1.1, `feat:` → 0.2.0)
+   and writes them to `CHANGELOG.md`;
+3. builds the installer with the new version (`pnpm dist`);
+4. commits `chore(release): vX.Y.Z`, tags `vX.Y.Z` and pushes;
+5. creates the GitHub release "Nook X.Y.Z" with the changelog as its notes, uploads the installer
+   and `latest.yml` while it is still a draft, and only then publishes it, so an installed Nook
+   never sees a release without files.
+
+A specific version: `pnpm release 1.0.0`; a rehearsal that changes nothing: `pnpm release --dry-run`.
+
+### Commits and Git hooks
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org):
+`feat: …`, `fix(split): …`, `docs: …`, `chore: …`. The release version and changelog are built from them.
+[Lefthook](https://lefthook.dev) (`lefthook.yml`, installed by `pnpm install`) runs:
+
+- before a commit: Prettier and ESLint on the staged files;
+- on the commit message: commitlint (`commitlint.config.mjs`);
+- before a push: `pnpm typecheck`.
+
+Skip the hooks once: `LEFTHOOK=0 git commit …`.
 
 ## How it works
 

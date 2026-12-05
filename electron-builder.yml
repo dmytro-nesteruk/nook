@@ -23,13 +23,13 @@ electronFuses:
   enableCookieEncryption: true
 # Self-update: where an installed Nook gets new versions from (README, “Releasing a new version”).
 # Releases live in the public GitHub repository with Nook's code (the Releases tab).
-# An installed Nook checks here for a new version; pnpm release uploads here.
+# An installed Nook checks here for a new version (this section is baked into it as app-update.yml).
+# electron-builder itself doesn't upload anything (pnpm dist: --publish never): pnpm release
+# (release-it, .release-it.json) creates the release and uploads the installer and latest.yml.
 publish:
   provider: github
   owner: dmytro-nesteruk
   repo: nook
-  # Publish the release immediately (not as a draft): otherwise installed copies of Nook won't see it.
-  releaseType: release
 win:
   target: nsis
   icon: build/icon.png
