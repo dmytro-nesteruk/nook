@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { UiState } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
-  import { isMac } from '../lib/platform'
+  import { BACK_KEYS, FORWARD_KEYS, isMac, keys } from '../lib/platform'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
@@ -11,16 +11,24 @@
 <!-- macOS: the system traffic lights sit on the left (trafficLightPosition in browser.ts), our window buttons aren't needed. -->
 <div class="titlebar" class:mac={isMac}>
   <div class="group">
-    <button title={t('title.hideSidebar')} onclick={() => cmd({ type: 'toggleSidebar' })}>
+    <button title={t('title.hideSidebar', { keys: keys('Ctrl+S') })} onclick={() => cmd({ type: 'toggleSidebar' })}>
       <Icon name="sidebar" />
     </button>
-    <button title={t('title.back')} disabled={!s.runtime.canGoBack} onclick={() => cmd({ type: 'back' })}>
+    <button
+      title={t('title.back', { keys: BACK_KEYS })}
+      disabled={!s.runtime.canGoBack}
+      onclick={() => cmd({ type: 'back' })}
+    >
       <Icon name="back" />
     </button>
-    <button title={t('title.forward')} disabled={!s.runtime.canGoForward} onclick={() => cmd({ type: 'forward' })}>
+    <button
+      title={t('title.forward', { keys: FORWARD_KEYS })}
+      disabled={!s.runtime.canGoForward}
+      onclick={() => cmd({ type: 'forward' })}
+    >
       <Icon name="forward" />
     </button>
-    <button title={t('title.reload')} onclick={() => cmd({ type: 'reload' })}>
+    <button title={t('title.reload', { keys: keys('Ctrl+R') })} onclick={() => cmd({ type: 'reload' })}>
       <Icon name="reload" />
     </button>
   </div>

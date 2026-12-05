@@ -101,26 +101,26 @@ so both can run at the same time.
 
 ## Hotkeys
 
-| Keys                      | Action                                    |
-| ------------------------- | ----------------------------------------- |
-| Ctrl+T                    | New tab                                   |
-| Ctrl+L                    | Address bar                               |
-| Ctrl+W                    | Close tab (a pinned tab is only unloaded) |
-| Ctrl+Shift+T              | Reopen closed tab                         |
-| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab                       |
-| Ctrl+D                    | Pin / unpin                               |
-| Ctrl+1…9                  | Go to space                               |
-| Ctrl+Shift+N              | Temporary space                           |
-| Ctrl+Alt+N                | Mini window                               |
-| Ctrl+K                    | Command palette                           |
-| Ctrl+click on a tab       | Show beside the active one (split view)   |
-| Ctrl+F, F3 / Shift+F3     | Find on page                              |
-| Ctrl+,                    | Settings                                  |
-| Ctrl+S                    | Hide / show sidebar                       |
-| Ctrl+R, F5 / Ctrl+Shift+R | Reload / bypass cache                     |
-| Alt+← / Alt+→             | Back / forward                            |
-| Ctrl+= / Ctrl+- / Ctrl+0  | Zoom                                      |
-| F12                       | Developer tools                           |
+| Keys                      | macOS            | Action                                    |
+| ------------------------- | ---------------- | ----------------------------------------- |
+| Ctrl+T                    | ⌘T               | New tab                                   |
+| Ctrl+L                    | ⌘L               | Address bar                               |
+| Ctrl+W                    | ⌘W               | Close tab (a pinned tab is only unloaded) |
+| Ctrl+Shift+T              | ⇧⌘T              | Reopen closed tab                         |
+| Ctrl+Tab / Ctrl+Shift+Tab | ⌃Tab / ⌃⇧Tab     | Next / previous tab                       |
+| Ctrl+D                    | ⌘D               | Pin / unpin                               |
+| Ctrl+1…9                  | ⌘1…9             | Go to space                               |
+| Ctrl+Shift+N              | ⇧⌘N              | Temporary space                           |
+| Ctrl+Alt+N                | ⌥⌘N              | Mini window                               |
+| Ctrl+K                    | ⌘K               | Command palette                           |
+| Ctrl+click on a tab       | ⌘+click on a tab | Show beside the active one (split view)   |
+| Ctrl+F, F3 / Shift+F3     | ⌘F, ⌘G / ⇧⌘G     | Find on page                              |
+| Ctrl+,                    | ⌘,               | Settings                                  |
+| Ctrl+S                    | ⌘S               | Hide / show sidebar                       |
+| Ctrl+R, F5 / Ctrl+Shift+R | ⌘R / ⇧⌘R         | Reload / bypass cache                     |
+| Alt+← / Alt+→             | ⌘[ / ⌘]          | Back / forward                            |
+| Ctrl+= / Ctrl+- / Ctrl+0  | ⌘= / ⌘- / ⌘0     | Zoom                                      |
+| F12                       | ⌥⌘I              | Developer tools                           |
 
 ## Roadmap
 

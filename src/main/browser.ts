@@ -4,9 +4,18 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
 import { BrowserWindow, Menu, WebContentsView, app, clipboard, dialog, session, shell } from 'electron'
-import type { ContextMenuParams, MenuItem, MenuItemConstructorOptions, Rectangle, Session, WebContents } from 'electron'
+import type {
+  BaseWindow,
+  ContextMenuParams,
+  MenuItem,
+  MenuItemConstructorOptions,
+  Rectangle,
+  Session,
+  WebContents,
+} from 'electron'
 
 import { type LangSetting, isLangSetting } from '../shared/i18n'
+import { formatKeys } from '../shared/keys'
 import { COLORS, DNS_PROVIDERS, PERMISSION_KEYS, permissionName } from '../shared/types'
 import type {
   AddressMode,
@@ -319,6 +328,11 @@ export class Browser {
     this.layout()
   }
 
+  /** The main window (and not a mini or settings window): menus.ts. */
+  isMainWindow(w: BaseWindow): boolean {
+    return w === this.win
+  }
+
   focus(): void {
     if (!this.win) return
     if (!this.win.isVisible()) this.win.show()
@@ -528,8 +542,9 @@ export class Browser {
     const ws = this.activeWs()
     const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
     const actions: (PaletteAction & { run: () => void })[] = []
+    // Hints are written the Windows way; on macOS they are shown as ⌘ etc. (shared/keys.ts).
     const add = (id: string, label: string, run: () => void, hint?: string, keywords?: string): void => {
-      actions.push({ id, label, run, hint, keywords })
+      actions.push({ id, label, run, hint: hint && formatKeys(hint, IS_MAC), keywords })
     }
     if (tab) {
       add('close-tab', tr('palette.closeTab'), () => this.closeTab(tab.id), 'Ctrl+W')
@@ -538,7 +553,13 @@ export class Browser {
       add('find', tr('palette.find'), () => this.openFind(), 'Ctrl+F', tr('palette.find.kw'))
       add('copy-url', tr('palette.copyUrl'), () => clipboard.writeText(tab.url), undefined, tr('palette.copyUrl.kw'))
       add('zoom-reset', tr('palette.zoomReset'), () => this.zoom(0), 'Ctrl+0', tr('palette.zoomReset.kw'))
-      add('devtools', tr('palette.devtools'), () => this.devtools(), 'F12', tr('palette.devtools.kw'))
+      add(
+        'devtools',
+        tr('palette.devtools'),
+        () => this.devtools(),
+        IS_MAC ? 'Ctrl+Alt+I' : 'F12',
+        tr('palette.devtools.kw'),
+      )
       const split = splitOf(ws, tab.id)
       if (!tab.pinned && (split?.tabs.length ?? 1) < SPLIT_MAX) {
         add('split-new', tr('palette.splitNew'), () => this.newTabBeside(ws, tab), undefined, tr('palette.split.kw'))
@@ -1816,7 +1837,7 @@ export class Browser {
       : !tab.pinned && active && active !== tab && !active.pinned
         ? [
             {
-              label: tr('tab.showBeside'),
+              label: tr('tab.showBeside', { keys: formatKeys('Ctrl', IS_MAC) }),
               enabled: (activeSplit?.tabs.length ?? 1) < SPLIT_MAX,
               click: () => this.splitTab(tab.id),
             },

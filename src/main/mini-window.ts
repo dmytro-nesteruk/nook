@@ -224,15 +224,24 @@ export class MiniWindow {
   private keys(e: Electron.Event, input: Input): void {
     if (input.type !== 'keyDown') return
     const wc = this.site.webContents
-    const ctrl = input.control || input.meta
+    // ⌘ on macOS, Ctrl elsewhere (on Windows meta is the Windows key).
+    const ctrl = process.platform === 'darwin' ? input.meta : input.control
+    const mac = process.platform === 'darwin'
     const key = input.key.toLowerCase()
     let done = true
     if (ctrl && key === 'w') this.close()
     else if (ctrl && key === 'o') this.toSpace()
     else if (ctrl && key === 'l') this.focusAddress()
     else if ((ctrl && key === 'r') || input.key === 'F5') wc.reload()
-    else if (input.alt && input.key === 'ArrowLeft' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
-    else if (input.alt && input.key === 'ArrowRight' && wc.navigationHistory.canGoForward())
+    else if (
+      (mac ? ctrl && input.key === '[' : input.alt && input.key === 'ArrowLeft') &&
+      wc.navigationHistory.canGoBack()
+    )
+      wc.navigationHistory.goBack()
+    else if (
+      (mac ? ctrl && input.key === ']' : input.alt && input.key === 'ArrowRight') &&
+      wc.navigationHistory.canGoForward()
+    )
       wc.navigationHistory.goForward()
     else done = false
     if (done) e.preventDefault()

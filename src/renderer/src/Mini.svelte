@@ -2,7 +2,7 @@
   import type { MiniState } from '../../shared/types'
   import Icon from './components/Icon.svelte'
   import { setLang, t } from './lib/i18n.svelte'
-  import { isMac } from './lib/platform'
+  import { BACK_KEYS, isMac, keys } from './lib/platform'
 
   let s = $state<MiniState | null>(null)
   let input = $state<HTMLInputElement>()
@@ -72,10 +72,15 @@
 </script>
 
 <div class="bar" class:mac={isMac}>
-  <button class="icon" title={t('mini.back')} disabled={!s?.canGoBack} onclick={() => cmd({ type: 'miniBack' })}>
+  <button
+    class="icon"
+    title={t('mini.back', { keys: BACK_KEYS })}
+    disabled={!s?.canGoBack}
+    onclick={() => cmd({ type: 'miniBack' })}
+  >
     <Icon name="back" size={16} />
   </button>
-  <button class="icon" title={t('mini.reload')} onclick={() => cmd({ type: 'miniReload' })}>
+  <button class="icon" title={t('mini.reload', { keys: keys('Ctrl+R') })} onclick={() => cmd({ type: 'miniReload' })}>
     <Icon name="reload" size={15} />
   </button>
 
@@ -102,7 +107,7 @@
     <div class="split">
       <button
         class="space"
-        title={t('mini.toSpaceTitle', { name: s.workspace.name })}
+        title={t('mini.toSpaceTitle', { name: s.workspace.name, keys: keys('Ctrl+O') })}
         onclick={() => cmd({ type: 'miniToSpace' })}
       >
         <span class="dot" style:background={s.workspace.color}></span>
@@ -117,7 +122,7 @@
   <!-- The ✕ button comes last, as in the settings window (drag regions apply in document order).
        macOS has the system traffic lights instead. -->
   {#if !isMac}
-    <button class="close" title={t('mini.close')} onclick={() => cmd({ type: 'miniClose' })}>
+    <button class="close" title={t('mini.close', { keys: keys('Ctrl+W') })} onclick={() => cmd({ type: 'miniClose' })}>
       <Icon name="close" size={16} />
     </button>
   {/if}

@@ -2,6 +2,7 @@
   import type { Tab } from '../../../shared/types'
   import { firstGrapheme, prettyUrl } from '../lib/format'
   import { t } from '../lib/i18n.svelte'
+  import { keys } from '../lib/platform'
   import { app, cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
@@ -85,7 +86,7 @@
   {#if !tab.pinned || loaded}
     <button
       class="x"
-      title={tab.pinned ? t('tabItem.unload') : t('tabItem.close')}
+      title={tab.pinned ? t('tabItem.unload') : t('tabItem.close', { keys: keys('Ctrl+W') })}
       onclick={(e) => {
         e.stopPropagation()
         close()

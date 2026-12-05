@@ -2,6 +2,7 @@
   import type { UiState } from '../../../shared/types'
   import { firstGrapheme } from '../lib/format'
   import { t } from '../lib/i18n.svelte'
+  import { keys } from '../lib/platform'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
@@ -9,7 +10,11 @@
 </script>
 
 <div class="footer">
-  <button class="add settings" title={t('wsBar.settings')} onclick={() => cmd({ type: 'openSettings' })}>
+  <button
+    class="add settings"
+    title={t('wsBar.settings', { keys: keys('Ctrl+,') })}
+    onclick={() => cmd({ type: 'openSettings' })}
+  >
     <Icon name="settings" size={15} />
   </button>
   <div class="bar">
@@ -19,7 +24,8 @@
         class:active={w.id === s.activeWorkspaceId}
         class:temp={w.temporary}
         style:--c={w.color}
-        title={(w.temporary ? t('wsBar.tempTitle', { name: w.name }) : w.name) + (i < 9 ? ` (Ctrl+${i + 1})` : '')}
+        title={(w.temporary ? t('wsBar.tempTitle', { name: w.name }) : w.name) +
+          (i < 9 ? ` (${keys(`Ctrl+${i + 1}`)})` : '')}
         onclick={() => cmd({ type: 'switchWorkspace', id: w.id })}
         oncontextmenu={(e) => {
           e.preventDefault()
@@ -33,7 +39,11 @@
       <Icon name="plus" size={14} />
     </button>
     {#if !s.workspaces.some((w) => w.temporary)}
-      <button class="add" title={t('wsBar.tempSpace')} onclick={() => cmd({ type: 'addWorkspace', temporary: true })}>
+      <button
+        class="add"
+        title={t('wsBar.tempSpace', { keys: keys('Ctrl+Shift+N') })}
+        onclick={() => cmd({ type: 'addWorkspace', temporary: true })}
+      >
         <Icon name="ghost" size={14} />
       </button>
     {/if}

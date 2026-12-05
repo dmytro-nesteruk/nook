@@ -2,6 +2,7 @@
   import { SPLIT_MIN_SHARE } from '../../shared/types'
   import Sidebar from './components/Sidebar.svelte'
   import { t } from './lib/i18n.svelte'
+  import { isMac } from './lib/platform'
   import { app, cmd } from './lib/state.svelte'
 
   const s = $derived(app.s)
@@ -108,7 +109,10 @@
         <div class="empty">
           <div class="logo">Nook</div>
           <p>{t('app.emptySpace', { name: ws.name })}</p>
-          <p class="hint"><kbd>Ctrl</kbd> + <kbd>T</kbd> {t('app.emptyHint')}</p>
+          <p class="hint">
+            {#if isMac}<kbd>⌘</kbd> <kbd>T</kbd>{:else}<kbd>Ctrl</kbd> + <kbd>T</kbd>{/if}
+            {t('app.emptyHint')}
+          </p>
         </div>
       {/if}
     </main>
