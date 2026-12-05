@@ -10,6 +10,7 @@ import {
   app,
   clipboard,
   dialog,
+  screen,
   session,
   shell,
   systemPreferences,
@@ -293,6 +294,8 @@ export class Browser {
   private sidebarX = -1
   /** The sidebar sliding in/out: the page moves from x to x, layout() is called every frame. */
   private slide: { from: number; to: number; start: number; timer: NodeJS.Timeout } | null = null
+  /** A peeking sidebar waits for the cursor to really leave it (setPeek). */
+  private peekWatch: NodeJS.Timeout | null = null
   /** macOS: Cmd+Q / the Dock's Quit, not the red button, which only hides the window. */
   private quitting = false
   private htmlFullscreen = false
@@ -1482,6 +1485,7 @@ export class Browser {
   focusAddress(mode: AddressMode): void {
     if (!this.win) return
     if (this.state.sidebarHidden) {
+      this.stopPeekWatch()
       this.peek = true
       this.layout()
     }
@@ -1491,6 +1495,7 @@ export class Browser {
   }
 
   toggleSidebar(): void {
+    this.stopPeekWatch()
     this.state.sidebarHidden = !this.state.sidebarHidden
     this.peek = false
     this.layout()
@@ -1498,11 +1503,39 @@ export class Browser {
   }
 
   private setPeek(on: boolean): void {
+    this.stopPeekWatch()
+    if (!on && this.peek && this.cursorOverSidebar()) {
+      // Windows: the title bar's empty areas drag the window and count as the window frame, so over them
+      // the UI gets "the mouse left" although the cursor is still over the sidebar. Hide it only once
+      // the cursor really leaves (the UI gets no other event then: it has already "left").
+      this.peekWatch = setInterval(() => {
+        if (this.cursorOverSidebar()) return
+        this.stopPeekWatch()
+        this.setPeek(false)
+      }, 100)
+      return
+    }
     const peek = on && this.state.sidebarHidden
     if (peek === this.peek) return
     this.peek = peek
     this.layout()
     this.changed(false)
+  }
+
+  private stopPeekWatch(): void {
+    if (this.peekWatch) clearInterval(this.peekWatch)
+    this.peekWatch = null
+  }
+
+  /** Whether the mouse cursor is over the sidebar (by its real position, not the UI's events). */
+  private cursorOverSidebar(): boolean {
+    const win = this.win
+    if (!win || win.isDestroyed() || !win.isVisible()) return false
+    const p = screen.getCursorScreenPoint()
+    const b = win.getContentBounds()
+    const x = p.x - b.x
+    const y = p.y - b.y
+    return x >= 0 && x < this.state.sidebarWidth && y >= 0 && y < b.height
   }
 
   // ---------- Sessions and extensions ----------
@@ -1755,6 +1788,7 @@ export class Browser {
       this.prompts.set(id, { prompt: { id, tabId, origin, keys }, wsId, callbacks: [callback] })
       // If the sidebar is hidden and the active tab is asking, show the sidebar so the request isn't lost.
       if (this.state.sidebarHidden && this.activeWs().activeTabId === tabId) {
+        this.stopPeekWatch()
         this.peek = true
         this.layout()
       }

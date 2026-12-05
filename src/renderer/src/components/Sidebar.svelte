@@ -65,9 +65,15 @@
       cmd({ type: 'peek', on: false })
     }
   }
+
+  function onmouseenter(): void {
+    // Back from the title bar's drag area (which counts as leaving): the main process stops waiting
+    // for the cursor to leave, and hiding goes by onmouseleave again.
+    if (s.sidebarHidden && s.peek) cmd({ type: 'peek', on: true })
+  }
 </script>
 
-<aside class="sidebar" {onmouseleave}>
+<aside class="sidebar" {onmouseleave} {onmouseenter}>
   <TitleBar {s} />
   <AddressBar {s} tab={activeTab} />
   {#if s.extensionsPartition}
