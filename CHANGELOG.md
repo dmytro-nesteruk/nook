@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.3](https://github.com/dmytro-nesteruk/nook/compare/v0.4.2...v0.4.3) (2026-12-05)
+
+### Bug Fixes
+
+* **macos:** don't patch passkeys on Google's sign-in pages ([df98873](https://github.com/dmytro-nesteruk/nook/commit/df9887369b3c3ac1d5b4bfc17d8feba061fb46c8))
+
 ## [0.4.2](https://github.com/dmytro-nesteruk/nook/compare/v0.4.1...v0.4.2) (2026-12-05)
 
 ### Bug Fixes
