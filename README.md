@@ -12,6 +12,8 @@ pnpm install
 pnpm dev        # development with hot reload of the UI
 pnpm start      # build and run
 pnpm typecheck  # type checking
+pnpm lint       # ESLint
+pnpm format     # Prettier (imports are sorted too)
 pnpm dist       # installer: dist/Nook-Setup-<version>.exe
 ```
 
