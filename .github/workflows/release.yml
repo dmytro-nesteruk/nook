@@ -129,7 +129,9 @@ jobs:
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git fetch origin development
+          # Fetch main too: checkout pins origin/main to the commit the run started from, which is
+          # before the release commit, and the merge would find nothing to do.
+          git fetch origin main development
           git checkout -B development origin/development
           git merge --no-edit origin/main
           git push origin development
