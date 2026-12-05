@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import type { HTMLAttributes } from 'svelte/elements'
+
 import type { AddressMode, Command, MiniState, OverlayMessage, SettingsState, UiState } from '../../shared/types'
 
 // Extension buttons (web component from electron-chrome-extensions, inserted by preload).

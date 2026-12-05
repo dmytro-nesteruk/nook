@@ -2,6 +2,7 @@
 // The overlay covers the whole page: a card in the middle, the rest a translucent backdrop; clicking it
 // closes the palette. The overlay page filters the list itself; only the selection comes back here.
 import type { Rectangle } from 'electron'
+
 import type { PaletteAction, PaletteTab } from '../shared/types'
 import type { Overlay } from './overlay'
 

@@ -10,10 +10,12 @@
 // persistent space, and each space has its own copy of the extension's data (logins, settings).
 // Extensions don't go into temporary spaces: Electron doesn't support them in sessions without a disk.
 import { join } from 'node:path'
+
 import { app, nativeImage, session } from 'electron'
 import type { BaseWindow, ContextMenuParams, MenuItem, Session, WebContents } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, installExtension, uninstallExtension } from 'electron-chrome-web-store'
+
 import type { ExtensionInfo } from '../shared/types'
 
 export interface InstallRequest {

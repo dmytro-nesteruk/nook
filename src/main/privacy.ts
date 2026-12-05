@@ -11,6 +11,7 @@
 // Site permissions (camera, geolocation…) are set up by Browser: it needs the tabs,
 // the UI and the space's saved decisions. See permissions.ts.
 import type { Session } from 'electron'
+
 import { enableAdblock, filterHeaders, filterRequest } from './adblock'
 import { failFast, httpsUpgrade } from './https'
 

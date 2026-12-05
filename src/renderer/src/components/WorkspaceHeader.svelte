@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+
   import type { Workspace } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'

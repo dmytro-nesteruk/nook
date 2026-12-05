@@ -4,8 +4,10 @@
 // it downloads and installs it only after “Update”.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+
 import { app } from 'electron'
 import electronUpdater from 'electron-updater'
+
 import type { UpdateState } from '../shared/types'
 import { tr } from './i18n'
 

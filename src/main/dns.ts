@@ -5,6 +5,7 @@
 //
 // The setting is global for the whole browser (all spaces): Chromium has a single DNS resolver.
 import { app } from 'electron'
+
 import type { DnsProvider } from '../shared/types'
 
 /** DoH server addresses (RFC 8484 templates). */

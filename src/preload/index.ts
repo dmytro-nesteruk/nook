@@ -2,6 +2,7 @@
 // and the main process. Site pages don't get this preload.
 import { contextBridge, ipcRenderer } from 'electron'
 import { injectBrowserAction } from 'electron-chrome-extensions/browser-action'
+
 import type { Command } from '../shared/types'
 
 const CHANNELS = new Set(['state', 'focus-address', 'start-rename', 'overlay', 'settings', 'mini'])

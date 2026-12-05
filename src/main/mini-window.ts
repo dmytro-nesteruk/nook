@@ -5,8 +5,10 @@
 // the site in a WebContentsView below it. The site runs in a space's session, so it sees your logins.
 // The window knows nothing about spaces, tabs or settings: Browser does all that via MiniHost.
 import { join } from 'node:path'
+
 import { BrowserWindow, Menu, WebContentsView, clipboard, screen, shell } from 'electron'
 import type { ContextMenuParams, Input, MenuItemConstructorOptions, WebContents } from 'electron'
+
 import type { Command, MiniState } from '../shared/types'
 import { errorPageScript } from './errorpage'
 import { allowHttp, wasUpgraded } from './https'

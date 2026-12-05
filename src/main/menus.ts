@@ -2,6 +2,7 @@
 // even when focus is on a site's page.
 import { Menu } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
+
 import type { Browser } from './browser'
 import { tr } from './i18n'
 

@@ -1,7 +1,9 @@
 // Default browser on Windows. The installer registers Nook (build/installer.nsh), but the user makes
 // the choice in Windows Settings: Windows 10/11 doesn't let apps do it themselves.
 import { execFile } from 'node:child_process'
+
 import { app, shell } from 'electron'
+
 import type { DefaultBrowserStatus } from '../shared/types'
 
 /** ProgID that the installer writes for http/https. */

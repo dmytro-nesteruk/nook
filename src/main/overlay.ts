@@ -3,8 +3,10 @@
 // small transparent view with our overlay.html page, which we put on top.
 // For now it holds the find bar; later, the command palette.
 import { join } from 'node:path'
+
 import { WebContentsView } from 'electron'
 import type { BaseWindow, Rectangle, WebContents } from 'electron'
+
 import type { OverlayState } from '../shared/types'
 import { currentLang } from './i18n'
 

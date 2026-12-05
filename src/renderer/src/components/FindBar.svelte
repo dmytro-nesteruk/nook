@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+
   import type { OverlayState } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
   import Icon from './Icon.svelte'

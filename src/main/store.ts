@@ -1,7 +1,9 @@
 // State storage (spaces, tabs, window) in a JSON file in the userData directory.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+
 import { app } from 'electron'
+
 import type { PersistedState } from '../shared/types'
 
 const file = (): string => join(app.getPath('userData'), 'state.json')

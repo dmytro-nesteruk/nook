@@ -1,5 +1,7 @@
 import { join } from 'node:path'
+
 import { app, ipcMain } from 'electron'
+
 import { initAdblock } from './adblock'
 import { Browser } from './browser'
 

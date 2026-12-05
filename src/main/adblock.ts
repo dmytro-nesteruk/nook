@@ -1,6 +1,7 @@
 // Ad and tracker blocking via the Ghostery engine (EasyList, EasyPrivacy, uBlock Origin lists).
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+
 import { ElectronBlocker } from '@ghostery/adblocker-electron'
 import { app, ipcMain, net, webContents } from 'electron'
 import type { Session } from 'electron'

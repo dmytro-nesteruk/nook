@@ -1,8 +1,10 @@
 // Settings window. A separate small window above the main one (its child: it minimizes
 // and closes along with it). Browser reads and changes the settings themselves; this is just the window.
 import { join } from 'node:path'
+
 import { BrowserWindow } from 'electron'
 import type { WebContents } from 'electron'
+
 import type { SettingsSection, SettingsState } from '../shared/types'
 import { tr } from './i18n'
 

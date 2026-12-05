@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+
   import type { AddressMode, Tab, UiState } from '../../../shared/types'
   import { prettyUrl } from '../lib/format'
   import { t } from '../lib/i18n.svelte'

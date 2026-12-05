@@ -5,6 +5,7 @@
 // The find bar lives in the overlay (overlay.ts), centered at the bottom of the page, and closes as soon as the page under it
 // changes: another tab, another space, following a link.
 import type { Rectangle, WebContents } from 'electron'
+
 import type { Overlay } from './overlay'
 
 /** Overlay size: a 360×44 card plus margins for the shadow. */

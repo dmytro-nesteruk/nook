@@ -5,8 +5,10 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
+
 import { app, shell } from 'electron'
 import type { DownloadItem, Session } from 'electron'
+
 import type { DownloadInfo, DownloadSettings } from '../shared/types'
 import { tr } from './i18n'
 

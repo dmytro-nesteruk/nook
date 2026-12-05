@@ -2,6 +2,7 @@
 // (ws.splits) and is saved along with it; tabs in it remain ordinary tabs.
 // The space's active tab is the pane with focus; if it's in a split view, all its panes are visible.
 import type { Rectangle } from 'electron'
+
 import { SPLIT_MIN_SHARE, type Split, type Workspace } from '../shared/types'
 
 export const SPLIT_MAX = 3

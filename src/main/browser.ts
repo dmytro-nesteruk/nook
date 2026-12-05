@@ -2,8 +2,10 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+
 import { BrowserWindow, Menu, WebContentsView, app, clipboard, dialog, session, shell } from 'electron'
 import type { ContextMenuParams, MenuItem, MenuItemConstructorOptions, Rectangle, Session, WebContents } from 'electron'
+
 import { type LangSetting, isLangSetting } from '../shared/i18n'
 import { COLORS, DNS_PROVIDERS, PERMISSION_KEYS, permissionName } from '../shared/types'
 import type {

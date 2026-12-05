@@ -1,6 +1,7 @@
 // The interface language in the main process: menus, dialogs, the command palette,
 // error pages. Renderers get the resolved language in their state (UiState.lang etc.).
 import { app } from 'electron'
+
 import { type Lang, type LangSetting, type MessageKey, type Params, resolveLang, translate } from '../shared/i18n'
 
 let current: Lang = 'en'
