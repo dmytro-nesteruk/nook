@@ -1,13 +1,13 @@
-// Сторінка помилки. Electron при невдалому завантаженні показує порожню сторінку,
-// тож ми вставляємо в неї свій HTML через executeJavaScript. Адреса вкладки при цьому
-// лишається тією, що не відкрилася, тож Ctrl+R просто повторює спробу.
+// Error page. When a load fails, Electron shows a blank page,
+// so we inject our own HTML into it via executeJavaScript. The tab's address meanwhile
+// stays the one that failed to open, so Ctrl+R simply retries.
 import { tr } from './i18n'
 
 interface ErrorInfo {
   code: number
   description: string
   url: string
-  /** Адресу підмінили з http на https, і HTTPS не спрацював. */
+  /** The address was upgraded from http to https, and HTTPS failed. */
   httpsFailed: boolean
 }
 
@@ -29,7 +29,7 @@ function httpVersion(url: string): string {
   return u.toString()
 }
 
-/** Заголовок і пояснення за кодом помилки Chromium (net_error_list.h). */
+/** Title and explanation for a Chromium error code (net_error_list.h). */
 function describe(info: ErrorInfo, host: string): { title: string; text: string } {
   if (info.httpsFailed) {
     return { title: tr('err.httpsTitle'), text: tr('err.httpsText', { host }) }
@@ -58,7 +58,7 @@ function describe(info: ErrorInfo, host: string): { title: string; text: string 
   }
 }
 
-/** Скрипт для executeJavaScript, що замінює вміст сторінки на сторінку помилки. */
+/** Script for executeJavaScript that replaces the page content with the error page. */
 export function errorPageScript(info: ErrorInfo): string {
   const host = hostOf(info.url)
   const { title, text } = describe(info, host)

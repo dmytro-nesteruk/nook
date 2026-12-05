@@ -12,7 +12,7 @@
   let input = $state<HTMLInputElement>()
   let list = $state<HTMLDivElement>()
 
-  // Кожне відкриття (новий seq): порожнє поле з фокусом.
+  // Every open (new seq): empty field with focus.
   $effect(() => {
     void s.seq
     query = ''
@@ -43,7 +43,7 @@
   }
 </script>
 
-<!-- Тло: клік повз картку закриває палітру. -->
+<!-- Backdrop: clicking outside the card closes the palette. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onmousedown={(e) => e.target === e.currentTarget && cmd({ type: 'paletteClose' })}>
   <div class="card">

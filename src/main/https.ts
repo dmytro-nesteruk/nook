@@ -1,22 +1,22 @@
-// Режим «тільки HTTPS»: головний документ за адресою http:// відкриваємо через https://.
-// Якщо сайт HTTPS не підтримує, browser.ts показує сторінку з кнопкою «Продовжити через HTTP».
+// "HTTPS only" mode: a main document at an http:// address is opened via https://.
+// If the site doesn't support HTTPS, browser.ts shows a page with a "Continue over HTTP" button.
 
-/** Хости, для яких користувач погодився на HTTP (до перезапуску браузера, як у Chrome). */
+/** Hosts for which the user agreed to HTTP (until the browser restarts, like in Chrome). */
 const httpAllowed = new Set<string>()
 
-/** Адреси, які ми самі підмінили з http на https (щоб відрізнити «немає HTTPS» від інших помилок). */
+/** Addresses we switched from http to https ourselves (to tell "no HTTPS" apart from other errors). */
 const upgraded = new Set<string>()
 const UPGRADED_MAX = 500
 
-/** Локальні адреси: у домашній мережі HTTPS майже ніколи немає, тож їх не чіпаємо. */
+/** Local addresses: home networks almost never have HTTPS, so we leave them alone. */
 function isLocal(host: string): boolean {
   if (!host.includes('.') || host.endsWith('.local') || host.endsWith('.localhost')) return true
   if (host === '[::1]' || /^127\./.test(host)) return true
-  // Приватні діапазони IPv4: 10/8, 192.168/16, 172.16/12, 169.254/16
+  // Private IPv4 ranges: 10/8, 192.168/16, 172.16/12, 169.254/16
   return /^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
 }
 
-/** Повертає https-адресу, якщо головний документ треба підмінити, інакше null. */
+/** Returns the https address if the main document should be switched, otherwise null. */
 export function httpsUpgrade(details: { url: string; resourceType?: string }): string | null {
   if (details.resourceType !== 'mainFrame' || !details.url.startsWith('http://')) return null
   let u: URL
@@ -34,7 +34,7 @@ export function httpsUpgrade(details: { url: string; resourceType?: string }): s
   return url
 }
 
-/** Чи це адреса, яку ми підмінили з http (і, отже, оригінал був http). */
+/** Whether this is an address we switched from http (and so the original was http). */
 export function wasUpgraded(url: string): boolean {
   return upgraded.has(url)
 }
@@ -44,25 +44,25 @@ export function allowHttp(host: string): void {
 }
 
 /**
- * Скільки чекати відповіді від сайту на підмінену https-адресу. Якщо сайт на порту 443
- * просто мовчить, тайм-аут Chromium настав би лише за 20+ секунд; Chrome у режимі
- * «HTTPS спершу» чекає 3 секунди.
+ * How long to wait for a response from the site at the switched https address. If the site on port 443
+ * just stays silent, Chromium's timeout would only kick in after 20+ seconds; Chrome in
+ * "HTTPS-First" mode waits 3 seconds.
  */
 export const HTTPS_TIMEOUT_MS = 3000
 
-/** Адреси, чий наступний запит треба одразу скасувати (див. failFast). */
+/** Addresses whose next request must be cancelled immediately (see failFast). */
 const failNext = new Set<string>()
 
 /**
- * Позначає адресу, щоб наступний запит на неї скасувався одразу. Browser після тайм-ауту
- * зупиняє завантаження і відкриває адресу ще раз: так Chromium показує сторінку помилки
- * саме для неї, а не лишає попередню сторінку.
+ * Marks an address so the next request to it is cancelled immediately. After the timeout, Browser
+ * stops loading and opens the address again: this way Chromium shows the error page
+ * for that address specifically, rather than leaving the previous page.
  */
 export function failNextRequest(url: string): void {
   failNext.add(url)
 }
 
-/** Етап onBeforeRequest: true, якщо запит треба скасувати (одноразово). */
+/** onBeforeRequest stage: true if the request should be cancelled (once). */
 export function failFast(details: { url: string; resourceType?: string }): boolean {
   if (details.resourceType !== 'mainFrame') return false
   return failNext.delete(details.url)

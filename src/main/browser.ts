@@ -1,4 +1,4 @@
-// Ядро браузера: вікно, простори, вкладки (кожна вкладка — окремий WebContentsView).
+// Browser core: window, spaces, tabs (each tab is a separate WebContentsView).
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
@@ -47,43 +47,43 @@ import { harden } from './privacy'
 import * as store from './store'
 import { isTabUrl, isWebUrl, searchUrl, toUrl } from './url'
 
-/** Ширина бічної панелі; має збігатися з CSS в інтерфейсі. */
+/** Sidebar width; must match the CSS in the UI. */
 const SIDEBAR_WIDTH = 260
-/** Відступ навколо сторінки (сторінка «плаває» на тлі кольору простору, як в Arc). */
+/** Padding around the page (the page "floats" on the space's background color, like in Arc). */
 const GAP = 8
 const RADIUS = 10
 const CLOSED_LIMIT = 25
-/** Як часто оновлювати лічильник заблокованого в інтерфейсі. */
+/** How often to update the blocked counter in the UI. */
 const BLOCKED_FLUSH_MS = 500
-/** Межа унікальних адрес на сторінку (захист від сайтів, що генерують нескінченні URL). */
+/** Limit of unique URLs per page (protection against sites that generate endless URLs). */
 const BLOCKED_MAX = 9999
 
 interface ViewRecord {
   view: WebContentsView
-  /** Сторінка вкладки. Окремо від view: після знищення view.webContents уже undefined. */
+  /** The tab's page. Kept separately from view: once the view is destroyed, view.webContents is undefined. */
   wc: WebContents
   loading: boolean
   /**
-   * Хост, для якого зараз показано сторінку «сайт не підтримує HTTPS». Лише перехід саме
-   * на нього по http:// (кнопка «Продовжити через HTTP») дозволяє HTTP для цього хоста.
+   * Host for which the "site doesn't support HTTPS" page is currently shown. Only navigating to that
+   * exact host over http:// (the "Continue over HTTP" button) allows HTTP for this host.
    */
   httpFallbackHost?: string
-  /** Таймер очікування відповіді на підмінену https-адресу (див. HTTPS_TIMEOUT_MS). */
+  /** Timer waiting for a response from the upgraded https URL (see HTTPS_TIMEOUT_MS). */
   httpsTimer?: NodeJS.Timeout
-  /** Адреса, на якій спрацював таймер: її помилку показуємо як «HTTPS не відповідає». */
+  /** URL on which the timer fired: its error is shown as "HTTPS is not responding". */
   httpsTimedOut?: string
 }
 
 const uid = (): string => randomUUID()
-/** Окрема постійна сесія для кожного простору: свої cookies, кеш і сховища. */
+/** A separate persistent session for each space: its own cookies, cache and storage. */
 /**
- * Розділ сесії простору. Префікс persist: означає «на диску»; без нього Chromium тримає
- * cookies, кеш і сховища сайтів лише в пам'яті (так працює тимчасовий простір).
+ * Session partition of a space. The persist: prefix means "on disk"; without it Chromium keeps
+ * cookies, cache and site storage in memory only (this is how the temporary space works).
  */
 const partitionFor = (ws: Workspace): string => (ws.temporary ? `ws-${ws.id}` : `persist:ws-${ws.id}`)
 
 const TEMP_COLOR = '#8b8d98'
-/** На Windows «&» у пункті меню означає гарячу літеру; подвоюємо його в чужому тексті. */
+/** On Windows, "&" in a menu item marks a hotkey letter; we double it in foreign text. */
 const menuLabel = (s: string): string => s.replace(/&/g, '&&')
 const originOf = (url: string): string | null => {
   try {
@@ -109,7 +109,7 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
   }
 }
 
-/** Ключ сайту для винятків: хост без www. */
+/** Site key for exceptions: host without www. */
 const siteOf = (url: string): string | null => {
   try {
     const u = new URL(url)
@@ -119,7 +119,7 @@ const siteOf = (url: string): string | null => {
   }
 }
 
-/** Збережені дозволи з диска: лише відомі ключі, лише 'allow'/'deny', лише справжні origin. */
+/** Saved permissions from disk: only known keys, only 'allow'/'deny', only real origins. */
 function sanitizePermissions(raw: any): Record<string, SitePermissions> {
   const out: Record<string, SitePermissions> = {}
   if (!raw || typeof raw !== 'object') return out
@@ -135,14 +135,14 @@ function sanitizePermissions(raw: any): Record<string, SitePermissions> {
   return out
 }
 
-/** Перевіряє дані з диска: пошкоджені або чужі поля відкидаються. */
+/** Validates data from disk: corrupted or foreign fields are discarded. */
 function sanitize(raw: any): PersistedState {
   // The language first: default names below are in it.
   const language: LangSetting = isLangSetting(raw?.language) ? raw.language : 'system'
   setLanguage(language)
   if (!raw || !Array.isArray(raw.workspaces)) return defaultState(language)
   const workspaces: Workspace[] = raw.workspaces
-    // Тимчасові простори на диск не потрапляють; якщо раптом потрапили — відкидаємо.
+    // Temporary spaces are never written to disk; if one somehow got there, discard it.
     .filter((w: any) => w && isStr(w.id) && !w.temporary)
     .map((w: any) => ({
       id: w.id,
@@ -210,21 +210,21 @@ export class Browser {
   private peek = false
   private htmlFullscreen = false
   private broadcastQueued = false
-  /** webContents.id → tabId: блокувальник знає лише номер сторінки Chromium, не нашу вкладку. */
+  /** webContents.id → tabId: the blocker only knows the Chromium page id, not our tab. */
   private readonly tabByContents = new Map<number, string>()
-  /** tabId → унікальні адреси, заблоковані на поточній сторінці вкладки. */
+  /** tabId → unique URLs blocked on the tab's current page. */
   private readonly blocked = new Map<string, Set<string>>()
   private blockedFlush: NodeJS.Timeout | undefined
   /**
-   * Запити дозволів, що чекають на відповідь. Chromium чекає, доки ми не викличемо callback;
-   * однаковий повторний запит сайту додає свій callback до вже наявного.
+   * Permission requests awaiting a response. Chromium waits until we call the callback;
+   * an identical repeated request from a site adds its callback to the existing one.
    */
   private readonly prompts = new Map<
     string,
     { prompt: PermissionPrompt; wsId: string; callbacks: ((granted: boolean) => void)[] }
   >()
   private readonly permissionSessions = new WeakSet<Session>()
-  /** Верхній шар над сторінкою і пошук у ньому (створюються разом з вікном). */
+  /** Overlay above the page and the find bar in it (created together with the window). */
   private overlay: Overlay | null = null
   private finder: Finder | null = null
   private palette: Palette | null = null
@@ -233,9 +233,9 @@ export class Browser {
     () => this.settingsState(),
     () => void this.refreshDefaultBrowser(),
   )
-  /** Остання відповідь «чи Nook — браузер за замовчуванням» (перевірка асинхронна). */
+  /** Last answer to "is Nook the default browser" (the check is asynchronous). */
   private defaultBrowser: DefaultBrowserStatus = 'unavailable'
-  /** Розширення Chrome у постійних просторах. */
+  /** Chrome extensions in persistent spaces. */
   private readonly extensions = new Extensions({
     createTab: (ses, url, active) => this.extensionTab(ses, url, active),
     selectTab: (wc) => {
@@ -252,19 +252,19 @@ export class Browser {
       this.settingsWin.push()
     },
   })
-  /** Останні прямокутники панелей, надіслані інтерфейсу (див. layout). */
+  /** Last pane rectangles sent to the UI (see layout). */
   private panesKey = ''
-  /** Вкладка, про яку розширення знають як про активну (див. layout). */
+  /** The tab that extensions know as active (see layout). */
   private extensionsActive: WebContents | null = null
-  /** Відкриті міні-вікна (посилання ззовні, Ctrl+Alt+N). */
+  /** Open mini windows (external links, Ctrl+Alt+N). */
   private readonly minis = new Set<MiniWindow>()
-  /** Завантаження всіх просторів (список лише в пам'яті). */
+  /** Downloads of all spaces (the list is kept in memory only). */
   private readonly downloads = new Downloads(
     () => this.changed(false),
     () => this.state.downloads,
   )
 
-  /** Самооновлення: картка в бічній панелі й розділ «Загальні» в налаштуваннях. */
+  /** Self-update: a card in the sidebar and the "General" section in settings. */
   private readonly updater = new Updater(() => {
     this.changed(false)
     this.settingsWin.push()
@@ -277,8 +277,8 @@ export class Browser {
     onBlocked((contentsId, url) => this.countBlocked(contentsId, url))
     this.createWindow()
     Menu.setApplicationMenu(buildAppMenu(this))
-    // Розширення мають бути в сесіях до першої сторінки, інакше на ній не буде їхніх скриптів.
-    // Вікно (бічна панель) тим часом уже малюється.
+    // Extensions must be in the sessions before the first page, otherwise their scripts won't run on it.
+    // Meanwhile the window (sidebar) is already being drawn.
     await Promise.all(
       this.state.workspaces
         .filter((w) => !w.temporary)
@@ -300,7 +300,7 @@ export class Browser {
     this.win.focus()
   }
 
-  // ---------- Вікно ----------
+  // ---------- Window ----------
 
   private createWindow(): void {
     const b = this.state.window
@@ -350,12 +350,12 @@ export class Browser {
       this.finder = null
       this.palette = null
       this.views.clear()
-      // Міні-вікна без головного не мають куди переносити сторінки: закриваємо й їх.
+      // Mini windows have nowhere to move pages to without the main window: close them too.
       for (const mini of [...this.minis]) mini.close()
     })
   }
 
-  /** Прямокутник, який займає сторінка активної вкладки. */
+  /** Rectangle occupied by the active tab's page. */
   private pageBounds(win: BrowserWindow): Rectangle {
     const [w, h] = win.getContentSize()
     if (this.htmlFullscreen) return { x: 0, y: 0, width: w, height: h }
@@ -364,8 +364,8 @@ export class Browser {
   }
 
   /**
-   * Що видно в області сторінки: tabId → прямокутник. Одна активна вкладка або, якщо вона
-   * в розділенні, усі його панелі поруч (у повноекранному режимі сайту — лише активна).
+   * What is visible in the page area: tabId → rectangle. A single active tab or, if it is
+   * in a split view, all of its panes side by side (in site fullscreen mode, only the active one).
    */
   private visiblePanes(win: BrowserWindow): Map<string, Rectangle> {
     const ws = this.activeWs()
@@ -379,20 +379,20 @@ export class Browser {
     return panes
   }
 
-  /** Прямокутник активної вкладки (у розділенні — її панелі). */
+  /** Rectangle of the active tab (in a split view, its pane). */
   private activeBounds(win: BrowserWindow): Rectangle {
     const id = this.activeWs().activeTabId
     return (id && this.visiblePanes(win).get(id)) || this.pageBounds(win)
   }
 
-  /** Розміщує активну вкладку (або панелі розділення) праворуч від панелі; решту ховає. */
+  /** Places the active tab (or split view panes) to the right of the sidebar; hides the rest. */
   private layout(): void {
     const win = this.win
     if (!win || win.isDestroyed()) return
     const ws = this.activeWs()
     cleanSplits(ws)
     const panes = this.visiblePanes(win)
-    // Панелі розділення, які ще не завантажувалися, завантажуємо зараз.
+    // Split view panes that haven't loaded yet are loaded now.
     for (const id of panes.keys()) {
       const tab = ws.tabs.find((t) => t.id === id)
       if (tab && !this.views.has(id)) this.ensureView(ws, tab)
@@ -405,14 +405,14 @@ export class Browser {
         rec.view.setBorderRadius(this.htmlFullscreen ? 0 : RADIUS)
       }
       if (id === ws.activeTabId) {
-        // chrome.tabs.onActivated: розширення (кнопки, спливні вікна) працюють з активною вкладкою.
+        // chrome.tabs.onActivated: extensions (buttons, popups) work with the active tab.
         if (this.extensionsActive !== rec.view.webContents) {
           this.extensionsActive = rec.view.webContents
           this.extensions.selectTab(rec.view.webContents)
         }
       }
     }
-    // Пошук належить конкретній сторінці: інша вкладка чи повний екран його закривають.
+    // Find belongs to a specific page: another tab or fullscreen closes it.
     const finder = this.finder
     if (finder?.open) {
       if (this.htmlFullscreen || finder.contents !== this.activeContents()) finder.close(false)
@@ -422,8 +422,8 @@ export class Browser {
       if (this.htmlFullscreen) this.palette.close(false)
       else this.palette.place(this.pageBounds(win))
     }
-    // Інтерфейс малює рамку активної панелі між сторінками: при зміні розкладки (розмір вікна,
-    // панель) він має отримати нові прямокутники.
+    // The UI draws the active pane's frame between pages: when the layout changes (window size,
+    // sidebar) it must receive the new rectangles.
     const key = JSON.stringify([...panes])
     if (key !== this.panesKey) {
       this.panesKey = key
@@ -431,14 +431,14 @@ export class Browser {
     }
   }
 
-  /** Фокус на активну сторінку, а якщо вкладки немає — на інтерфейс. */
+  /** Focuses the active page, or the UI if there is no tab. */
   private focusPage(): void {
     const wc = this.activeContents()
     if (wc) wc.focus()
     else this.win?.webContents.focus()
   }
 
-  /** Ctrl+F: відкриває пошук на активній сторінці. */
+  /** Ctrl+F: opens find on the active page. */
   openFind(): void {
     const wc = this.activeContents()
     if (!this.win || !this.finder || !wc || this.htmlFullscreen) return
@@ -446,7 +446,7 @@ export class Browser {
     this.finder.start(wc, this.activeBounds(this.win))
   }
 
-  /** Ctrl+K: відкриває палітру команд (або закриває, якщо вже відкрита). */
+  /** Ctrl+K: opens the command palette (or closes it if already open). */
   togglePalette(): void {
     if (!this.win || !this.palette || this.htmlFullscreen) return
     if (this.palette.open) return this.palette.close()
@@ -468,8 +468,8 @@ export class Browser {
 
   private runPalette(kind: 'tab' | 'action' | 'open', id: string): void {
     if (!this.palette?.open) return
-    // Спершу закриваємо (фокус повертається сторінці), потім виконуємо: дія може сама
-    // перевести фокус (нова вкладка, адресний рядок).
+    // Close first (focus returns to the page), then execute: the action may move
+    // focus itself (new tab, address bar).
     this.palette.close()
     if (kind === 'tab') this.activateTab(id)
     else if (kind === 'open') this.newTab(id)
@@ -477,8 +477,8 @@ export class Browser {
   }
 
   /**
-   * Дії палітри. Список будується щоразу заново: залежить від того, чи є активна вкладка,
-   * які є простори тощо. Сторінка шару отримує лише id і назви; виконуємо тут, за id.
+   * Palette actions. The list is rebuilt every time: it depends on whether there is an active tab,
+   * which spaces exist, etc. The overlay page only gets ids and names; we execute here, by id.
    */
   private paletteActions(): (PaletteAction & { run: () => void })[] {
     const ws = this.activeWs()
@@ -532,13 +532,13 @@ export class Browser {
     return actions
   }
 
-  /** F3 / Ctrl+G: наступний (1) чи попередній (-1) збіг. */
+  /** F3 / Ctrl+G: next (1) or previous (-1) match. */
   findStep(dir: 1 | -1): void {
     if (this.finder?.open) this.finder.step(dir)
     else this.openFind()
   }
 
-  // ---------- Стан і зв'язок з інтерфейсом ----------
+  // ---------- State and communication with the UI ----------
 
   private activeWs(): Workspace {
     return this.state.workspaces.find((w) => w.id === this.state.activeWorkspaceId) ?? this.state.workspaces[0]
@@ -557,7 +557,7 @@ export class Browser {
     return (id && this.views.get(id)?.view.webContents) || null
   }
 
-  /** Стан для диска: без тимчасових просторів (і без згадки про них як активні). */
+  /** State for disk: without temporary spaces (and without referring to them as active). */
   private persisted(): PersistedState {
     const workspaces = this.state.workspaces.filter((w) => !w.temporary)
     const active = workspaces.some((w) => w.id === this.state.activeWorkspaceId)
@@ -566,7 +566,7 @@ export class Browser {
     return { ...this.state, workspaces, activeWorkspaceId: active }
   }
 
-  /** Позначає зміни: зберігає стан (якщо треба) і надсилає його інтерфейсу. */
+  /** Marks changes: saves the state (if needed) and sends it to the UI. */
   private changed(persist = true): void {
     for (const ws of this.state.workspaces) cleanSplits(ws)
     if (persist) store.save(this.persisted())
@@ -611,11 +611,11 @@ export class Browser {
     win.webContents.send('state', s)
   }
 
-  /** Обробляє команди інтерфейсу. Приймає їх лише від нашого вікна і верхнього шару. */
+  /** Handles UI commands. Accepts them only from our window and the overlay. */
   handle(sender: WebContents, msg: unknown): void {
     if (!this.win || !msg || typeof msg !== 'object') return
     const c = msg as Command
-    // Верхній шар може лише керувати пошуком і палітрою.
+    // The overlay may only control find and the palette.
     if (this.overlay?.isSender(sender)) {
       if (c.type === 'find' && isStr(c.text)) this.finder?.search(c.text, c.dir === 1 || c.dir === -1 ? c.dir : undefined)
       else if (c.type === 'findClose') this.finder?.close()
@@ -624,7 +624,7 @@ export class Browser {
       return
     }
     if (this.settingsWin.isSender(sender)) return this.handleSettings(c)
-    // Смуга міні-вікна керує лише своїм вікном.
+    // The mini window's bar controls only its own window.
     for (const mini of this.minis) if (mini.isSender(sender)) return mini.handle(c)
     if (sender !== this.win.webContents) return
     switch (c.type) {
@@ -678,9 +678,9 @@ export class Browser {
     }
   }
 
-  // ---------- Вкладки ----------
+  // ---------- Tabs ----------
 
-  /** Створює вкладку-подання, якщо його ще немає (вкладки завантажуються ліниво). */
+  /** Creates the tab's view if it doesn't exist yet (tabs are loaded lazily). */
   private ensureView(ws: Workspace, tab: Tab): WebContentsView {
     const existing = this.views.get(tab.id)
     if (existing) return existing.view
@@ -703,7 +703,7 @@ export class Browser {
     this.views.set(tab.id, { view, wc: view.webContents, loading: false })
     this.tabByContents.set(view.webContents.id, tab.id)
     this.win?.contentView.addChildView(view)
-    // Не даємо WebRTC розкривати локальні IP-адреси.
+    // Don't let WebRTC expose local IP addresses.
     view.webContents.setWebRTCIPHandlingPolicy('default_public_interface_only')
     this.wire(tab.id, view.webContents)
     if (this.win) this.extensions.addTab(view.webContents, this.win)
@@ -726,7 +726,7 @@ export class Browser {
     if (!wc.isDestroyed()) wc.close()
   }
 
-  /** Підписується на події сторінки. */
+  /** Subscribes to page events. */
   private wire(tabId: string, wc: WebContents): void {
     const update = (fn: (tab: Tab) => void): void => {
       const hit = this.find(tabId)
@@ -745,8 +745,8 @@ export class Browser {
       if (hit && isTabUrl(url)) this.openTab(hit.ws, url, { activate, after: tabId })
     }
 
-    // Тайм-аут для підміненого HTTPS. Таймер живе від початку навігації (або переадресації)
-    // на https-адресу, яку ми самі підмінили, до відповіді сервера (did-navigate) чи помилки.
+    // Timeout for upgraded HTTPS. The timer runs from the start of navigation (or redirect)
+    // to an https URL we upgraded ourselves until the server responds (did-navigate) or an error.
     const stopHttpsTimer = (): void => {
       const rec = this.views.get(tabId)
       if (rec) clearTimeout(rec.httpsTimer)
@@ -755,13 +755,13 @@ export class Browser {
       const rec = this.views.get(tabId)
       if (!rec) return
       clearTimeout(rec.httpsTimer)
-      // Повторне відкриття після тайм-ауту не стежимо: його запит скасується одразу.
+      // The reload after a timeout isn't tracked: its request will be aborted immediately.
       if (!wasUpgraded(url) || rec.httpsTimedOut === url) return
       rec.httpsTimer = setTimeout(() => {
         rec.httpsTimedOut = url
         failNextRequest(url)
-        wc.stop() // дасть did-fail-load з -3, його ігноруємо
-        void wc.loadURL(url).catch(() => {}) // запит скасується → сторінка помилки для url
+        wc.stop() // triggers did-fail-load with -3, which we ignore
+        void wc.loadURL(url).catch(() => {}) // the request is aborted → error page for url
       }, HTTPS_TIMEOUT_MS)
     }
     wc.on('did-start-navigation', (details) => {
@@ -777,8 +777,8 @@ export class Browser {
     wc.on('did-navigate', (_e, url) =>
       update((t) => {
         stopHttpsTimer()
-        // Нова сторінка (не перехід за якорем): лічильник заблокованого з нуля,
-        // а запити дозволів старої сторінки більше нікому не потрібні.
+        // A new page (not an anchor navigation): the blocked counter starts from zero,
+        // and the old page's permission requests are no longer needed by anyone.
         this.blocked.delete(tabId)
         this.cancelPrompts(tabId)
         const rec = this.views.get(tabId)
@@ -787,22 +787,22 @@ export class Browser {
         t.url = url
       }),
     )
-    // Сторінка не відкрилася. Electron показав би порожнечу, тож вставляємо свою сторінку
-    // помилки. -3 (ERR_ABORTED) — не помилка: користувач пішов далі або це завантаження файлу.
+    // The page failed to open. Electron would show a blank, so we insert our own error
+    // page. -3 (ERR_ABORTED) is not an error: the user navigated away or it's a file download.
     wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return
       stopHttpsTimer()
       const rec = this.views.get(tabId)
-      // Запит, який ми самі скасували після тайм-ауту: показуємо як тайм-аут, а не -20.
+      // A request we aborted ourselves after the timeout: show it as a timeout, not -20.
       if (rec?.httpsTimedOut === url) {
         rec.httpsTimedOut = undefined
         code = -118
         description = 'ERR_CONNECTION_TIMED_OUT'
       }
-      // Домену немає (-105, -137) чи немає мережі (-106): через HTTP теж не відкриється.
+      // The domain doesn't exist (-105, -137) or there's no network (-106): HTTP won't open either.
       const httpsFailed = wasUpgraded(url) && ![-105, -106, -137].includes(code)
       if (rec) rec.httpFallbackHost = httpsFailed ? new URL(url).hostname : undefined
-      // did-navigate при помилці не приходить, тож адресу вкладки оновлюємо тут.
+      // did-navigate doesn't fire on error, so the tab's URL is updated here.
       update((t) => { t.url = url })
       void wc.executeJavaScript(errorPageScript({ code, description, url, httpsFailed })).catch(() => {})
     })
@@ -815,7 +815,7 @@ export class Browser {
       })
     })
     wc.on('will-navigate', (e) => {
-      // «Продовжити через HTTP» на сторінці помилки: дозволяємо HTTP саме для цього хоста.
+      // "Continue over HTTP" on the error page: allow HTTP for exactly this host.
       const fallback = this.views.get(tabId)?.httpFallbackHost
       if (fallback && e.url.startsWith('http://') && originOf(e.url) === `http://${fallback}`) {
         allowHttp(fallback)
@@ -825,7 +825,7 @@ export class Browser {
       if (/^(mailto|tel):/i.test(e.url)) void shell.openExternal(e.url)
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
-      // Справжні спливні вікна (вхід через Google тощо) лишаємо вікнами: їм потрібен window.opener.
+      // Real popups (Google sign-in, etc.) stay as windows: they need window.opener.
       if (disposition === 'new-window' && isWebUrl(url)) {
         return {
           action: 'allow',
@@ -842,7 +842,7 @@ export class Browser {
       })
     })
     wc.on('context-menu', (_e, params) => this.pageMenu(tabId, wc, params))
-    // Клік у панелі розділення робить її активною: адресний рядок, «Назад» і пошук — для неї.
+    // A click in a split view pane makes it active: the address bar, "Back" and find apply to it.
     wc.on('focus', () => {
       const hit = this.find(tabId)
       if (!hit || hit.ws.id !== this.state.activeWorkspaceId || hit.ws.activeTabId === tabId) return
@@ -867,22 +867,22 @@ export class Browser {
       this.win?.setFullScreen(false)
       this.layout()
     })
-    // Сторінка закрила себе сама (window.close(), напр. після входу через passkey) — закриваємо
-    // вкладку. Якщо ж це ми знищили view, запису вже немає, і нічого не відбувається.
+    // The page closed itself (window.close(), e.g. after a passkey sign-in): close the
+    // tab. If we destroyed the view ourselves, the entry is already gone and nothing happens.
     wc.once('destroyed', () => {
       if (this.views.get(tabId)?.wc !== wc) return
       this.closeTab(tabId)
     })
     wc.on('render-process-gone', (_e, details) => {
       if (details.reason === 'clean-exit') return
-      // Вкладка стає вивантаженою; клік по ній завантажить її знову.
+      // The tab becomes unloaded; clicking it will load it again.
       this.destroyView(tabId)
       this.layout()
       this.changed(false)
     })
   }
 
-  /** Куди вставити нову вкладку: одразу після вкладки-джерела або на верх списку, як в Arc. */
+  /** Where to insert a new tab: right after the source tab or at the top of the list, like in Arc. */
   private insertIndex(ws: Workspace, after?: string): number {
     if (after) {
       const i = ws.tabs.findIndex((t) => t.id === after)
@@ -916,10 +916,10 @@ export class Browser {
     this.changed()
   }
 
-  /** Прибирає подання вкладки, за потреби видаляє її і вибирає нову активну. */
+  /** Removes the tab's view, deletes the tab if needed and picks a new active one. */
   private detach(ws: Workspace, tab: Tab, remove: boolean): void {
     const idx = ws.tabs.indexOf(tab)
-    // Закрили панель розділення: активною стає сусідня панель, а не просто наступна вкладка.
+    // A split view pane was closed: the neighboring pane becomes active, not just the next tab.
     const sibling = splitOf(ws, tab.id)?.tabs.find((id) => id !== tab.id)
     this.destroyView(tab.id)
     if (remove) ws.tabs.splice(idx, 1)
@@ -930,7 +930,7 @@ export class Browser {
     if (next && ws.id === this.state.activeWorkspaceId) this.ensureView(ws, next).webContents.focus()
   }
 
-  /** Звичайну вкладку закриває; закріплену лише вивантажує і повертає на її адресу. */
+  /** Closes a regular tab; a pinned tab is only unloaded and returned to its URL. */
   closeTab(tabId: string): void {
     const hit = this.find(tabId)
     if (!hit) return
@@ -956,7 +956,7 @@ export class Browser {
     if (this.closed.length > CLOSED_LIMIT) this.closed.shift()
   }
 
-  /** Закриває всі незакріплені вкладки активного простору (кнопка «Очистити»). */
+  /** Closes all unpinned tabs of the active space (the "Clear" button). */
   private clearTabs(): void {
     const ws = this.activeWs()
     for (const tab of ws.tabs.filter((t) => !t.pinned)) {
@@ -976,7 +976,7 @@ export class Browser {
     this.openTab(ws, c.url)
   }
 
-  /** Переміщує вкладку на позицію index у групі закріплених або звичайних. */
+  /** Moves a tab to position index within the pinned or regular group. */
   private moveTab(tabId: string, pinned: boolean, index: number): void {
     const hit = this.find(tabId)
     if (!hit) return
@@ -992,7 +992,7 @@ export class Browser {
     else if (group.length) at = ws.tabs.indexOf(group[group.length - 1]) + 1
     else at = pinned ? 0 : ws.tabs.length
     ws.tabs.splice(at, 0, tab)
-    // Розділення переміщується цілим: інші його вкладки стають поруч у порядку панелей.
+    // A split view moves as a whole: its other tabs are placed alongside in pane order.
     const split = splitOf(ws, tabId)
     if (split && !pinned) {
       const before = ws.tabs.slice(0, ws.tabs.indexOf(tab)).filter((t) => !split.tabs.includes(t.id)).length
@@ -1004,8 +1004,8 @@ export class Browser {
   }
 
   /**
-   * Ctrl+клік чи «Розділити з активною»: вкладка стає поруч з активною (до 3 панелей)
-   * і отримує фокус. Якщо розділити не можна (закріплена, вже 3 панелі) — просто відкриваємо її.
+   * Ctrl+click or "Split with active": the tab is placed next to the active one (up to 3 panes)
+   * and gets focus. If splitting isn't possible (pinned, already 3 panes), we just open it.
    */
   private splitTab(tabId: string): void {
     const hit = this.find(tabId)
@@ -1016,9 +1016,9 @@ export class Browser {
     this.activateTab(tabId)
   }
 
-  /** Порожня вкладка правою панеллю розділення з активною; курсор — в адресний рядок. */
+  /** Empty tab as the right pane of a split view with the active tab; cursor goes to the address bar. */
   private newTabBeside(ws: Workspace, tab: Tab): void {
-    // У списку нова стає одразу за розділенням (його вкладки йдуть підряд).
+    // In the list the new tab goes right after the split view (its tabs are consecutive).
     const members = splitOf(ws, tab.id)?.tabs ?? [tab.id]
     const last = ws.tabs.filter((t) => members.includes(t.id)).at(-1)?.id ?? tab.id
     const added = this.openTab(ws, 'about:blank', { activate: false, after: last })
@@ -1026,7 +1026,7 @@ export class Browser {
     this.focusAddress('edit')
   }
 
-  /** Прибирає розділення цілком (вкладки лишаються). */
+  /** Removes the split view entirely (the tabs remain). */
   private dissolveSplit(ws: Workspace, splitId: string): void {
     ws.splits = ws.splits.filter((s) => s.id !== splitId)
     this.layout()
@@ -1036,7 +1036,7 @@ export class Browser {
   private togglePin(tabId: string): void {
     const hit = this.find(tabId)
     if (!hit) return
-    // Закріплену ставимо в кінець закріплених, відкріплену на верх звичайних.
+    // A pinned tab goes to the end of the pinned ones, an unpinned one to the top of the regular ones.
     this.moveTab(tabId, !hit.tab.pinned, hit.tab.pinned ? 0 : Number.MAX_SAFE_INTEGER)
   }
 
@@ -1045,7 +1045,7 @@ export class Browser {
     if (id) this.togglePin(id)
   }
 
-  /** Інший простір = інша сесія, тому сторінку буде завантажено там заново. */
+  /** Another space = another session, so the page will be loaded there anew. */
   private moveTabToWorkspace(tabId: string, wsId: string): void {
     const hit = this.find(tabId)
     const target = this.state.workspaces.find((w) => w.id === wsId)
@@ -1067,7 +1067,7 @@ export class Browser {
     this.activateTab(next.id)
   }
 
-  // ---------- Навігація ----------
+  // ---------- Navigation ----------
 
   private navigate(input: string): void {
     const url = toUrl(input)
@@ -1123,9 +1123,9 @@ export class Browser {
     this.win?.webContents.toggleDevTools()
   }
 
-  // ---------- Бічна панель ----------
+  // ---------- Sidebar ----------
 
-  /** Фокусує адресний рядок; якщо панель прихована, тимчасово показує її. */
+  /** Focuses the address bar; if the sidebar is hidden, shows it temporarily. */
   focusAddress(mode: AddressMode): void {
     if (!this.win) return
     if (this.state.sidebarHidden) {
@@ -1152,18 +1152,18 @@ export class Browser {
     this.changed(false)
   }
 
-  // ---------- Сесії й розширення ----------
+  // ---------- Sessions and extensions ----------
 
-  /** Підготовка сесії простору: захист, дозволи, завантаження, розширення. */
+  /** Prepares a space's session: protection, permissions, downloads, extensions. */
   private prepareSession(ws: Workspace, ses: Session): void {
     harden(ses)
     this.attachPermissions(ses, ws.id)
     this.downloads.attach(ses)
-    // Розширення — лише в постійних просторах (Electron не підтримує їх у сесіях без диска).
+    // Extensions only in persistent spaces (Electron doesn't support them in sessions without disk).
     if (!ws.temporary) void this.extensions.attach(ses)
   }
 
-  /** chrome.tabs.create від розширення: вкладка в просторі, якому належить сесія. */
+  /** chrome.tabs.create from an extension: a tab in the space that owns the session. */
   private extensionTab(ses: Session, url: string | undefined, active: boolean): [WebContents, BrowserWindow] | null {
     const ws = this.state.workspaces.find((w) => !w.temporary && session.fromPartition(partitionFor(w)) === ses)
     if (!ws || !this.win) return null
@@ -1171,7 +1171,7 @@ export class Browser {
     return [this.ensureView(ws, tab).webContents, this.win]
   }
 
-  /** Видаляє розширення з усіх просторів і з диска (після підтвердження). */
+  /** Removes an extension from all spaces and from disk (after confirmation). */
   private async removeExtension(id: string): Promise<void> {
     const ext = this.extensions.info().find((e) => e.id === id)
     const parent = this.settingsWin.window ?? this.win
@@ -1188,7 +1188,7 @@ export class Browser {
     await this.extensions.uninstall(id)
   }
 
-  /** Chrome Web Store у вкладці постійного простору (у тимчасовому розширення не працюють). */
+  /** Chrome Web Store in a persistent space's tab (extensions don't work in the temporary one). */
   private openWebStore(): void {
     const active = this.activeWs()
     const ws = active.temporary ? this.state.workspaces.find((w) => !w.temporary) : active
@@ -1197,7 +1197,7 @@ export class Browser {
     this.focus()
   }
 
-  /** Підтвердження перед встановленням розширення з магазину. */
+  /** Confirmation before installing an extension from the store. */
   private async confirmExtensionInstall(request: { name: string; allSites: boolean }): Promise<boolean> {
     if (!this.win) return false
     this.focus()
@@ -1213,22 +1213,22 @@ export class Browser {
     return response === 0
   }
 
-  // ---------- Міні-вікно ----------
+  // ---------- Mini window ----------
 
   /**
-   * Відкриває міні-вікно в сесії активного простору: з адресою (посилання ззовні)
-   * або порожнім, з фокусом в адресі (Ctrl+Alt+N).
+   * Opens a mini window in the active space's session: with a URL (external link)
+   * or empty, with focus in the address field (Ctrl+Alt+N).
    */
   openMini(url?: string): void {
-    // Холодний старт із посиланням: головне вікно ще не показане. Воно важче за міні-вікно
-    // і з'явилося б пізніше — поверх нього. Тож міні-вікно відкриваємо після головного.
+    // Cold start with a link: the main window isn't shown yet. It is heavier than the mini window
+    // and would appear later, on top of it. So the mini window is opened after the main one.
     if (this.win && !this.win.isDestroyed() && !this.win.isVisible()) {
       this.win.once('show', () => this.openMini(url))
       return
     }
     const ws = this.activeWs()
     const partition = partitionFor(ws)
-    // Та сама підготовка сесії, що й для вкладок: захист, дозволи, завантаження.
+    // Same session preparation as for tabs: protection, permissions, downloads.
     const ses = session.fromPartition(partition)
     this.prepareSession(ws, ses)
     const wsId = ws.id
@@ -1240,8 +1240,8 @@ export class Browser {
       },
       spaces: () => this.state.workspaces.map((w) => ({ id: w.id, name: w.name })),
       toSpace: (pageUrl, toWsId) => {
-        // Поки що сторінка відкривається у вкладці заново (перенести саму сторінку без
-        // перезавантаження — окреме покращення).
+        // For now the page is reopened in a tab (moving the page itself without
+        // reloading is a separate improvement).
         const w = this.state.workspaces.find((x) => x.id === toWsId) ?? target()
         this.openTab(w, pageUrl)
         if (w.id !== this.state.activeWorkspaceId) this.switchWorkspace(w.id)
@@ -1255,12 +1255,12 @@ export class Browser {
     this.minis.add(mini)
   }
 
-  /** Перейменування чи зміна кольору простору: оновити кнопку «У простір» у міні-вікнах. */
+  /** Renaming or recoloring a space: update the "To space" button in mini windows. */
   private pushMinis(): void {
     for (const mini of this.minis) mini.push()
   }
 
-  // ---------- Простори ----------
+  // ---------- Spaces ----------
 
   switchWorkspace(id: string): void {
     const ws = this.state.workspaces.find((w) => w.id === id)
@@ -1280,7 +1280,7 @@ export class Browser {
     if (ws) this.switchWorkspace(ws.id)
   }
 
-  /** Тимчасовий простір: лише один; повторний виклик переключає на наявний. */
+  /** Temporary space: only one; a repeated call switches to the existing one. */
   addTempWorkspace(): void {
     const existing = this.state.workspaces.find((w) => w.temporary)
     if (existing) return this.switchWorkspace(existing.id)
@@ -1300,7 +1300,7 @@ export class Browser {
   }
 
   addWorkspace(): void {
-    // Новий звичайний простір стає перед тимчасовим, щоб тимчасовий лишався останнім.
+    // A new regular space goes before the temporary one, so the temporary one stays last.
     const n = this.state.workspaces.filter((w) => !w.temporary).length
     const ws: Workspace = {
       id: uid(),
@@ -1312,7 +1312,7 @@ export class Browser {
       splits: [],
     }
     this.state.workspaces.splice(n, 0, ws)
-    // Розширення завантажуються асинхронно: починаємо зараз, до першої сторінки простору.
+    // Extensions load asynchronously: start now, before the space's first page.
     this.prepareSession(ws, session.fromPartition(partitionFor(ws)))
     this.switchWorkspace(ws.id)
     if (!this.win) return
@@ -1330,14 +1330,14 @@ export class Browser {
     this.pushMinis()
   }
 
-  /** Чи можна видалити простір: має лишитися хоча б один звичайний. */
+  /** Whether a space can be deleted: at least one regular space must remain. */
   private canDeleteWorkspace(ws: Workspace): boolean {
     return !!ws.temporary || this.state.workspaces.filter((w) => !w.temporary).length > 1
   }
 
   /**
-   * Видаляє простір разом із даними його сесії. Тимчасовий закривається без питань:
-   * його дані й так мали зникнути.
+   * Deletes a space together with its session data. A temporary space closes without asking:
+   * its data was meant to disappear anyway.
    */
   private async deleteWorkspace(id: string): Promise<void> {
     const ws = this.state.workspaces.find((w) => w.id === id)
@@ -1356,7 +1356,7 @@ export class Browser {
     for (const tab of ws.tabs) this.destroyView(tab.id)
     for (const mini of [...this.minis]) if (mini.wsId === id) mini.close()
     this.state.workspaces = this.state.workspaces.filter((w) => w !== ws)
-    // Інакше Ctrl+Shift+T відкрив би адреси з видаленого простору в іншому.
+    // Otherwise Ctrl+Shift+T would open URLs from the deleted space in another one.
     this.closed.splice(0, this.closed.length, ...this.closed.filter((c) => c.wsId !== id))
     if (this.state.activeWorkspaceId === id) this.switchWorkspace(this.state.workspaces[0].id)
     const ses = session.fromPartition(partitionFor(ws))
@@ -1365,16 +1365,16 @@ export class Browser {
     this.changed()
   }
 
-  // ---------- Дозволи сайтів ----------
+  // ---------- Site permissions ----------
 
-  /** Одна сесія = один простір, тож рішення шукаємо в дозволах саме цього простору. */
+  /** One session = one space, so the decision is looked up in this space's permissions. */
   private attachPermissions(ses: Session, wsId: string): void {
     if (this.permissionSessions.has(ses)) return
     this.permissionSessions.add(ses)
     const savedFor = (origin: string): SitePermissions | undefined =>
       this.state.workspaces.find((w) => w.id === wsId)?.permissions[origin]
 
-    // Запит (сайт викликав getUserMedia, geolocation тощо): можна відповісти пізніше.
+    // Request (the site called getUserMedia, geolocation, etc.): can be answered later.
     ses.setPermissionRequestHandler((wc, permission, callback, details) => {
       if (isAlwaysAllowed(permission)) return callback(true)
       const keys = keysFor(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)
@@ -1384,7 +1384,7 @@ export class Browser {
       const verdict = decide(savedFor(origin), keys)
       if (verdict !== 'ask') return callback(verdict === 'allow')
 
-      // Питати можна лише у вкладці; спливні вікна отримують «ні».
+      // Asking is only possible in a tab; popups get "no".
       const tabId = this.tabByContents.get(wc.id)
       if (!tabId) return callback(false)
       const same = [...this.prompts.values()].find(
@@ -1396,7 +1396,7 @@ export class Browser {
       }
       const id = uid()
       this.prompts.set(id, { prompt: { id, tabId, origin, keys }, wsId, callbacks: [callback] })
-      // Якщо панель схована, а просить активна вкладка — показуємо панель, щоб запит не загубився.
+      // If the sidebar is hidden and the active tab is asking, show the sidebar so the request isn't lost.
       if (this.state.sidebarHidden && this.activeWs().activeTabId === tabId) {
         this.peek = true
         this.layout()
@@ -1404,10 +1404,10 @@ export class Browser {
       this.changed(false)
     })
 
-    // Перевірка без запиту (navigator.permissions.query, назви камер у списку пристроїв):
-    // відповідаємо одразу і лише «так» для збереженого дозволу.
-    // Увага: тут Electron дає origin зі слешем у кінці ("https://site/"), тож нормалізуємо.
-    // Невирішене сайт бачить як 'denied', а не 'prompt': API знає лише так/ні.
+    // Check without a request (navigator.permissions.query, camera names in the device list):
+    // answer immediately, and "yes" only for a saved permission.
+    // Note: here Electron gives the origin with a trailing slash ("https://site/"), so we normalize it.
+    // The site sees an undecided permission as 'denied', not 'prompt': the API only knows yes/no.
     ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => {
       if (isAlwaysAllowed(permission)) return true
       const keys = keysFor(permission, details.mediaType ? [details.mediaType] : undefined)
@@ -1429,7 +1429,7 @@ export class Browser {
     this.changed(remember)
   }
 
-  /** Відповідає «ні» на всі запити вкладки (її закрили або вона перейшла на іншу сторінку). */
+  /** Answers "no" to all of a tab's requests (it was closed or navigated to another page). */
   private cancelPrompts(tabId: string): void {
     let any = false
     for (const [id, pending] of this.prompts) {
@@ -1449,11 +1449,11 @@ export class Browser {
     this.changed()
   }
 
-  // ---------- Блокування реклами ----------
+  // ---------- Ad blocking ----------
 
   /**
-   * Рахує унікальні заблоковані адреси сторінки. Деякі скрипти повторюють заблокований
-   * запит тисячі разів; так вони дають одиницю, а не «20k».
+   * Counts unique blocked URLs of a page. Some scripts repeat a blocked
+   * request thousands of times; this way they count as one, not "20k".
    */
   private countBlocked(contentsId: number, url: string): void {
     const tabId = this.tabByContents.get(contentsId)
@@ -1462,7 +1462,7 @@ export class Browser {
     if (!urls) this.blocked.set(tabId, (urls = new Set()))
     if (urls.size >= BLOCKED_MAX || urls.has(url)) return
     urls.add(url)
-    // Блокувань бувають сотні за секунду: інтерфейс оновлюємо не частіше ніж раз на 500 мс.
+    // There can be hundreds of blocks per second: update the UI at most once every 500 ms.
     this.blockedFlush ??= setTimeout(() => {
       this.blockedFlush = undefined
       this.changed(false)
@@ -1485,7 +1485,7 @@ export class Browser {
         ? { label: tr('shield.enable'), click: () => this.toggleAdblock(entry) }
         : { label: menuLabel(tr('shield.disable', { site })), click: () => this.toggleAdblock(site) },
     ]
-    // Збережені дозволи сайту в цьому просторі; клік скидає рішення (сайт знову спитає).
+    // Saved site permissions in this space; a click resets the decision (the site will ask again).
     const origin = permissionOrigin(tab.url)
     const saved = origin ? ws.permissions[origin] : undefined
     const keys = saved ? (Object.keys(saved) as PermissionKey[]) : []
@@ -1503,8 +1503,8 @@ export class Browser {
       )
     }
 
-    // Electron показує сайтам невирішене як 'denied', тож сайти рідко просять сповіщення
-    // самі. Тому їх можна дозволити вручну (як у налаштуваннях сайту в Chrome).
+    // Electron shows undecided permissions to sites as 'denied', so sites rarely request notifications
+    // on their own. That's why they can be allowed manually (like in Chrome's site settings).
     if (origin && !saved?.notifications) {
       items.push(
         { type: 'separator' },
@@ -1521,9 +1521,9 @@ export class Browser {
     this.popup(items)
   }
 
-  // ---------- Налаштування ----------
+  // ---------- Settings ----------
 
-  /** Ctrl+, / палітра / шестірня в блоці завантажень. */
+  /** Ctrl+, / palette / gear in the downloads block. */
   openSettings(section?: SettingsSection): void {
     this.settingsWin.open(section)
   }
@@ -1545,8 +1545,8 @@ export class Browser {
   }
 
   /**
-   * Перечитує з реєстру, чи Nook — браузер за замовчуванням. Викликається, коли вікно
-   * налаштувань відкривається чи отримує фокус: наприклад, після повернення з Параметрів Windows.
+   * Re-reads from the registry whether Nook is the default browser. Called when the settings
+   * window opens or gains focus: for example, after returning from Windows Settings.
    */
   private async refreshDefaultBrowser(): Promise<void> {
     const status = await defaultBrowserStatus()
@@ -1555,7 +1555,7 @@ export class Browser {
     this.settingsWin.push()
   }
 
-  /** Зберігає зміну налаштувань і показує її у вікні налаштувань. */
+  /** Saves a settings change and shows it in the settings window. */
   private settingsChanged(): void {
     this.changed()
     this.settingsWin.push()
@@ -1592,11 +1592,11 @@ export class Browser {
       properties: ['openDirectory', 'createDirectory'],
     })
     if (canceled || !filePaths[0]) return
-    // Вибрали папку — отже, хочуть зберігати туди без питань.
+    // A folder was chosen, so they want to save there without asking.
     this.setDownloads({ ask: false, dir: filePaths[0] })
   }
 
-  /** Команди вікна налаштувань: лише зміна налаштувань. */
+  /** Settings window commands: only settings changes. */
   private handleSettings(c: Command): void {
     switch (c.type) {
       case 'settingsReady': return this.settingsWin.push()
@@ -1613,7 +1613,7 @@ export class Browser {
       case 'closeSettings': return this.settingsWin.close()
     }
   }
-  /** Додає сайт у винятки або прибирає його, і перезавантажує його вкладки в активному просторі. */
+  /** Adds a site to exceptions or removes it, and reloads its tabs in the active space. */
   private toggleAdblock(site: string): void {
     const list = new Set(this.state.adblockAllowlist)
     if (list.has(site)) list.delete(site)
@@ -1630,7 +1630,7 @@ export class Browser {
     this.changed()
   }
 
-  // ---------- Контекстні меню ----------
+  // ---------- Context menus ----------
 
   private popup(items: (MenuItemConstructorOptions | MenuItem)[]): void {
     if (this.win) Menu.buildFromTemplate(items).popup({ window: this.win })
@@ -1764,7 +1764,7 @@ export class Browser {
         { type: 'separator' },
       )
     }
-    // Пункти, які додали розширення (chrome.contextMenus).
+    // Items added by extensions (chrome.contextMenus).
     const fromExtensions = this.extensions.menuItems(wc, p)
     if (fromExtensions.length) items.push(...fromExtensions, { type: 'separator' })
     items.push(

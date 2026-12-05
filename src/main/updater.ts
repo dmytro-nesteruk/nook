@@ -1,7 +1,7 @@
-// Самооновлення з GitHub Releases (electron-updater). Куди дивитися, electron-builder
-// вшиває у збірку (resources/app-update.yml з розділу publish у electron-builder.yml).
-// Поведінка — «лише з підтвердженням»: Nook сам лише перевіряє, чи є нова версія;
-// завантажує й встановлює її тільки після «Оновити».
+// Self-update from GitHub Releases (electron-updater). Where to look is baked into the build
+// by electron-builder (resources/app-update.yml from the publish section of electron-builder.yml).
+// The behavior is “confirmation only”: Nook on its own only checks whether a new version exists;
+// it downloads and installs it only after “Update”.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -11,11 +11,11 @@ import { tr } from './i18n'
 
 const { autoUpdater } = electronUpdater
 
-/** Перша перевірка — трохи згодом після запуску, щоб не заважати відкриттю вкладок. */
+/** The first check runs a little after startup, so it doesn't get in the way of opening tabs. */
 const FIRST_CHECK_MS = 15_000
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 
-/** Чи вшита у збірку адреса випусків (без неї electron-updater лише видасть помилку). */
+/** Whether the releases address is baked into the build (without it electron-updater just errors). */
 const configured = (): boolean => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml'))
 
 export class Updater {
@@ -27,7 +27,7 @@ export class Updater {
     error: null,
     checkedAt: null,
   }
-  /** Версія, картку якої сховали («Пізніше»): до нової версії не показуємо. */
+  /** The version whose card was dismissed (“Later”): not shown again until a newer version. */
   private dismissed: string | null = null
 
   constructor(private readonly changed: () => void) {
@@ -39,8 +39,8 @@ export class Updater {
     autoUpdater.on('download-progress', (p) => this.set({ status: 'downloading', percent: Math.floor(p.percent) }))
     autoUpdater.on('update-downloaded', () => {
       this.set({ status: 'ready', percent: 100 })
-      // Користувач уже погодився («Оновити»): тихо встановлюємо й запускаємо нову версію.
-      // Вкладки й простори зберігаються при закритті вікна, як і при звичайному виході.
+      // The user has already agreed (“Update”): silently install and launch the new version.
+      // Tabs and spaces are saved when the window closes, just like on a normal exit.
       setImmediate(() => autoUpdater.quitAndInstall(true, true))
     })
     autoUpdater.on('error', (err) => this.set({ status: 'error', error: shortError(err), checkedAt: Date.now() }))
@@ -50,14 +50,14 @@ export class Updater {
     if (this.state.status !== 'idle') return
     setTimeout(() => this.check(), FIRST_CHECK_MS)
     setInterval(() => {
-      // Під час завантаження чи коли нову версію вже знайдено, повторно не питаємо.
+      // While downloading, or once a new version has been found, don't check again.
       if (this.state.status !== 'downloading' && this.state.status !== 'available') this.check()
     }, CHECK_EVERY_MS)
   }
 
   check(): void {
     if (['unsupported', 'unconfigured', 'checking', 'downloading', 'ready'].includes(this.state.status)) return
-    autoUpdater.checkForUpdates().catch(() => {}) // помилку вже показала подія 'error'
+    autoUpdater.checkForUpdates().catch(() => {}) // the 'error' event has already reported the error
   }
 
   install(): void {
@@ -75,7 +75,7 @@ export class Updater {
     return { ...this.state }
   }
 
-  /** Картка в бічній панелі: є нова версія (або вона вантажиться), і її не сховали. */
+  /** Card in the sidebar: a new version is available (or downloading) and hasn't been dismissed. */
   card(): UpdateState | null {
     const { status, version } = this.state
     if (!version || version === this.dismissed) return null
@@ -88,7 +88,7 @@ export class Updater {
   }
 }
 
-/** Повідомлення electron-updater бувають на кілька екранів (з відповіддю сервера). */
+/** electron-updater messages can span several screens (including the server response). */
 function shortError(err: Error): string {
   const text = String(err?.message ?? err)
   if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|net::ERR_/i.test(text)) return tr('update.offline')

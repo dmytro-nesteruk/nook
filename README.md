@@ -1,100 +1,103 @@
 # Nook
 
-Pet-project: приватний браузер у стилі Arc з просторами (workspaces) і вертикальними табами.
-Electron + TypeScript + Svelte. Ліцензія — MIT (`LICENSE`).
+Pet project: a private Arc-style browser with spaces (workspaces) and vertical tabs.
+Electron + TypeScript + Svelte. License: MIT (`LICENSE`).
 
-## Запуск
+The interface is available in English and Ukrainian (Settings → General → Language).
+
+## Running
 
 ```sh
 pnpm install
-pnpm dev        # розробка з гарячим перезавантаженням інтерфейсу
-pnpm start      # зібрати і запустити
-pnpm typecheck  # перевірка типів
-pnpm dist       # інсталятор: dist/Nook-Setup-<версія>.exe
+pnpm dev        # development with hot reload of the UI
+pnpm start      # build and run
+pnpm typecheck  # type checking
+pnpm dist       # installer: dist/Nook-Setup-<version>.exe
 ```
 
-Інсталятор ставить Nook для поточного користувача (без прав адміністратора) у
-`%LOCALAPPDATA%\Programs\Nook` і реєструє його у Windows як браузер (`build/installer.nsh`).
-Браузером за замовчуванням його робить користувач: «Налаштування → Загальні» відкриває
-потрібну сторінку Параметрів Windows. Іконку малює `build/make-icon.ps1`.
+The installer installs Nook for the current user (no administrator rights) into
+`%LOCALAPPDATA%\Programs\Nook` and registers it in Windows as a browser (`build/installer.nsh`).
+Making it the default browser is up to the user: "Settings → General" opens
+the relevant Windows Settings page. The icon is drawn by `build/make-icon.ps1`.
 
-### Випуск нової версії (самооновлення)
+### Releasing a new version (self-update)
 
-Встановлений Nook раз на 6 годин перевіряє випуски на GitHub і показує в бічній панелі
-«Nook X.Y.Z · Оновити»; завантажує й встановлює лише після натискання (вкладки лишаються).
+An installed Nook checks GitHub releases every 6 hours and shows
+"Nook X.Y.Z · Update" in the sidebar; it downloads and installs only after you click it (tabs are kept).
 
-Випуски лежать у Releases репозиторію [dmytro-nesteruk/nook](https://github.com/dmytro-nesteruk/nook)
-(розділ `publish` в `electron-builder.yml`). Збірки, зроблені до появи цього розділу,
-оновлень не шукають: їх треба один раз перевстановити.
+Releases are published on GitHub in [dmytro-nesteruk/nook](https://github.com/dmytro-nesteruk/nook)
+(the `publish` section in `electron-builder.yml`). Builds made before this section was added
+don't look for updates: they need to be reinstalled once.
 
-Для публікації потрібен вхід у GitHub CLI (один раз, через браузер):
+Publishing requires signing in to the GitHub CLI (once, via the browser):
 
 ```powershell
 winget install GitHub.cli
 gh auth login --web --git-protocol https
 ```
 
-Кожен випуск:
+Each release:
 
 ```powershell
-# 1. Підніміть "version" у package.json (наприклад, 0.1.0 → 0.1.1) і закомітьте
-$env:GH_TOKEN = gh auth token   # лише в цьому вікні терміналу, у проєкт не записується
-corepack pnpm release           # збирає і викладає Nook-Setup-<версія>.exe та latest.yml у випуск v<версія>
+# 1. Bump "version" in package.json (e.g. 0.1.0 → 0.1.1) and commit
+$env:GH_TOKEN = gh auth token   # only in this terminal window, not written to the project
+corepack pnpm release           # builds and uploads Nook-Setup-<version>.exe and latest.yml to release v<version>
 ```
 
-## Як влаштовано
+## How it works
 
-- `src/main/` — головний процес: вікно, вкладки (кожна — окремий `WebContentsView`), простори, меню.
-  - `browser.ts` — ядро; `split.ts` — розділення (до 3 вкладок поруч); `privacy.ts` — налаштування сесій; `store.ts` — збереження стану; `url.ts` — адресний рядок.
-- `src/preload/` — міст між інтерфейсом і головним процесом (сайти його не отримують).
-- `src/renderer/` — інтерфейс бічної панелі на Svelte.
-- `src/shared/` — спільні типи.
+- `src/main/` — main process: window, tabs (each a separate `WebContentsView`), spaces, menu.
+  - `browser.ts` — the core; `split.ts` — split view (up to 3 tabs side by side); `privacy.ts` — session settings; `store.ts` — state persistence; `url.ts` — address bar.
+- `src/preload/` — bridge between the UI and the main process (sites don't get it).
+- `src/renderer/` — sidebar UI in Svelte.
+- `src/shared/` — shared types; `src/shared/i18n/` — interface strings: `en.ts` (source) and `uk.ts`.
+  A new language is a new dictionary file plus an entry in `i18n/index.ts`.
 
-Профіль (простори, вкладки, cookies) встановленого Nook — `%APPDATA%\Nook`.
-Запуск із коду (`pnpm dev`/`pnpm start`) має окремий профіль `%APPDATA%\Nook Dev`,
-тож обидва можуть працювати одночасно.
+The profile (spaces, tabs, cookies) of an installed Nook is `%APPDATA%\Nook`.
+Running from source (`pnpm dev`/`pnpm start`) uses a separate profile `%APPDATA%\Nook Dev`,
+so both can run at the same time.
 
-## Приватність
+## Privacy
 
-- Кожен простір має окрему сесію: свої cookies, логіни, кеш і сховища.
-- Блокування реклами й трекерів (Ghostery: EasyList, EasyPrivacy, uBlock Origin).
-- Лише HTTPS (із запасним HTTP за згодою), зашифрований DNS (DoH, Quad9 за замовчуванням).
-- Тимчасовий простір: сесія лише в пам'яті.
-- Розширення з Chrome Web Store — лише в постійних просторах; дані розширення в кожному просторі свої.
-- Зібрана програма: cookies на диску зашифровані (DPAPI); вимкнені `--inspect`, `NODE_OPTIONS`
-  і запуск як Node; перевіряється цілісність `app.asar`.
-- Заголовки `Sec-GPC` і `DNT`, без телеметрії, без «Electron» в User-Agent.
-- Перевірка оновлень — запит до GitHub раз на 6 годин; нічого не завантажується без «Оновити».
-- Дозволи (камера, мікрофон, геолокація, сповіщення) заборонені за замовчуванням.
-- WebRTC не розкриває локальні IP-адреси; перевірка орфографії (ходить до Google) вимкнена.
-- Видалення простору стирає всі його дані.
+- Each space has its own session: its own cookies, logins, cache and storage.
+- Ad and tracker blocking (Ghostery: EasyList, EasyPrivacy, uBlock Origin).
+- HTTPS-only (with HTTP fallback on consent), encrypted DNS (DoH, Quad9 by default).
+- Temporary space: an in-memory session only.
+- Extensions from the Chrome Web Store — only in permanent spaces; each space has its own extension data.
+- Packaged app: cookies on disk are encrypted (DPAPI); `--inspect`, `NODE_OPTIONS`
+  and running as Node are disabled; `app.asar` integrity is verified.
+- `Sec-GPC` and `DNT` headers, no telemetry, no "Electron" in the User-Agent.
+- Update check — a request to GitHub every 6 hours; nothing is downloaded without "Update".
+- Permissions (camera, microphone, geolocation, notifications) are denied by default.
+- WebRTC doesn't expose local IP addresses; spell checking (which contacts Google) is disabled.
+- Deleting a space erases all its data.
 
-## Гарячі клавіші
+## Hotkeys
 
-| Клавіші | Дія |
+| Keys | Action |
 |---|---|
-| Ctrl+T | Нова вкладка |
-| Ctrl+L | Адресний рядок |
-| Ctrl+W | Закрити вкладку (закріплену лише вивантажити) |
-| Ctrl+Shift+T | Відкрити закриту вкладку |
-| Ctrl+Tab / Ctrl+Shift+Tab | Наступна / попередня вкладка |
-| Ctrl+D | Закріпити / відкріпити |
-| Ctrl+1…9 | Перейти до простору |
-| Ctrl+Shift+N | Тимчасовий простір |
-| Ctrl+Alt+N | Міні-вікно |
-| Ctrl+K | Палітра команд |
-| Ctrl+клік по вкладці | Показати поруч з активною (розділення) |
-| Ctrl+F, F3 / Shift+F3 | Пошук на сторінці |
-| Ctrl+, | Налаштування |
-| Ctrl+S | Сховати / показати панель |
-| Ctrl+R, F5 / Ctrl+Shift+R | Перезавантажити / без кешу |
-| Alt+← / Alt+→ | Назад / вперед |
-| Ctrl+= / Ctrl+- / Ctrl+0 | Масштаб |
-| F12 | Інструменти розробника |
+| Ctrl+T | New tab |
+| Ctrl+L | Address bar |
+| Ctrl+W | Close tab (a pinned tab is only unloaded) |
+| Ctrl+Shift+T | Reopen closed tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Ctrl+D | Pin / unpin |
+| Ctrl+1…9 | Go to space |
+| Ctrl+Shift+N | Temporary space |
+| Ctrl+Alt+N | Mini window |
+| Ctrl+K | Command palette |
+| Ctrl+click on a tab | Show beside the active one (split view) |
+| Ctrl+F, F3 / Shift+F3 | Find on page |
+| Ctrl+, | Settings |
+| Ctrl+S | Hide / show sidebar |
+| Ctrl+R, F5 / Ctrl+Shift+R | Reload / bypass cache |
+| Alt+← / Alt+→ | Back / forward |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom |
+| F12 | Developer tools |
 
-## План
+## Roadmap
 
-1. ~~Каркас і MVP: простори, вертикальні таби, закріплені таби~~
-2. ~~Приватність: блокувальник Ghostery, запит дозволів, HTTPS-only, DoH, тимчасовий простір~~
-3. ~~Командна палітра, розділення (split view), міні-вікно, пошук на сторінці, завантаження~~
-4. ~~Розширення (Chrome Web Store), інсталятор, самооновлення~~
+1. ~~Skeleton and MVP: spaces, vertical tabs, pinned tabs~~
+2. ~~Privacy: Ghostery blocker, permission prompts, HTTPS-only, DoH, temporary space~~
+3. ~~Command palette, split view, mini window, find on page, downloads~~
+4. ~~Extensions (Chrome Web Store), installer, self-update~~

@@ -12,8 +12,8 @@
   let dropEnd = $state(false)
 
   /**
-   * Рядки списку: звичайна вкладка або розділення. Розділення стоїть на місці своєї першої
-   * (за порядком у списку) вкладки, інші його вкладки окремих рядків не мають.
+   * List rows: a regular tab or a split view. A split view sits in place of its first
+   * (by list order) tab; its other tabs have no rows of their own.
    */
   type Row = { key: string; ids: string[]; tab?: Tab; split?: Split }
   const rows = $derived.by(() => {
@@ -30,12 +30,12 @@
     return out
   })
 
-  // Перетягування скасовано (Esc або кинули за межами списку): прибираємо індикатор.
+  // Drag cancelled (Esc or dropped outside the list): remove the indicator.
   $effect(() => {
     if (!app.dragging) clear()
   })
 
-  /** Вкладки списку без тієї, яку зараз перетягують. */
+  /** Tabs of the list minus the one being dragged. */
   function items(): HTMLElement[] {
     return list ? [...list.querySelectorAll<HTMLElement>('.tab:not(.dragging)')] : []
   }
@@ -64,8 +64,8 @@
     const tabId = app.dragging
     if (!tabId) return
     e.preventDefault()
-    // Позиція — номер вкладки (без перетягуваної) у групі, а не номер рядка: рядок розділення
-    // містить кілька вкладок. Кидаємо перед першою вкладкою рядка, над яким відпустили.
+    // The position is the tab index (excluding the dragged one) in the group, not the row index: a split
+    // row holds several tabs. Drop before the first tab of the row it was released over.
     const rest = tabs.filter((t) => t.id !== tabId)
     const row = rows.find((r) => r.ids.includes(dropBeforeId ?? ''))
     const index = row ? rest.findIndex((t) => row.ids.includes(t.id)) : -1

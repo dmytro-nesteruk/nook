@@ -1,18 +1,18 @@
-// Правила дозволів сайтів: що дозволяти мовчки, про що питати, як читати збережені рішення.
+// Site permission rules: what to allow silently, what to ask about, how to read saved decisions.
 import type { PermissionKey, SitePermissions } from '../shared/types'
 
 /**
- * Дозволяємо без запиту, як Chrome: або безпечні, або такі, що користувач і так помічає
- * (повний екран, захоплений курсор у грі).
+ * Allowed without prompting, like Chrome: either harmless ones or ones the user notices anyway
+ * (fullscreen, pointer lock in a game).
  */
 const ALWAYS_ALLOW = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock', 'keyboardLock'])
 
 export const isAlwaysAllowed = (permission: string): boolean => ALWAYS_ALLOW.has(permission)
 
 /**
- * Перекладає назву дозволу Chromium у наші ключі. Порожній масив означає «не видаємо
- * взагалі» (USB, керування вікнами, доступ до локальної мережі, зовнішні протоколи…).
- * Камера й мікрофон приходять одним запитом 'media', а зберігаємо ми їх окремо.
+ * Maps a Chromium permission name to our keys. An empty array means “never granted
+ * at all” (USB, window management, local network access, external protocols…).
+ * Camera and microphone arrive as a single 'media' request, but we store them separately.
  */
 export function keysFor(permission: string, mediaTypes?: readonly string[]): PermissionKey[] {
   switch (permission) {
@@ -39,8 +39,8 @@ export function keysFor(permission: string, mediaTypes?: readonly string[]): Per
 }
 
 /**
- * Рішення за збереженими налаштуваннями сайту:
- * хоч один ключ заборонено → 'deny'; усі дозволено → 'allow'; інакше треба питати.
+ * Decision based on the site's saved settings:
+ * any key denied → 'deny'; all allowed → 'allow'; otherwise we need to ask.
  */
 export function decide(saved: SitePermissions | undefined, keys: PermissionKey[]): 'allow' | 'deny' | 'ask' {
   if (keys.some((k) => saved?.[k] === 'deny')) return 'deny'
@@ -48,7 +48,7 @@ export function decide(saved: SitePermissions | undefined, keys: PermissionKey[]
   return 'ask'
 }
 
-/** Origin адреси (https://example.com:8080) або null для неякісних адрес. */
+/** Origin of an address (https://example.com:8080), or null for unsuitable addresses. */
 export function originOf(url: string | undefined): string | null {
   if (!url) return null
   try {

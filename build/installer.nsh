@@ -1,15 +1,15 @@
-﻿; Реєстрація Nook як браузера у Windows (для поточного користувача, HKCU).
-; Після цього Nook є в «Параметри → Програми → Програми за замовчуванням», де його можна
-; вибрати для http/https. Зробити себе браузером за замовчуванням сама програма не може:
-; Windows 10/11 дозволяє це лише користувачеві.
+﻿; Registers Nook as a browser in Windows (for the current user, HKCU).
+; After this, Nook appears in “Settings → Apps → Default apps”, where it can be
+; chosen for http/https. The app can't make itself the default browser:
+; Windows 10/11 allows only the user to do that.
 ;
-; Що записуємо:
-;   Software\Classes\NookURL — тип «посилання для Nook»: іконка й команда запуску;
-;   Software\Clients\StartMenuInternet\Nook — Nook як браузер, Capabilities — що він уміє;
-;   Software\RegisteredApplications\Nook — звідси Windows бере список програм.
+; What we write:
+;   Software\Classes\NookURL — the “link for Nook” type: icon and launch command;
+;   Software\Clients\StartMenuInternet\Nook — Nook as a browser, Capabilities — what it can do;
+;   Software\RegisteredApplications\Nook — Windows takes the list of apps from here.
 ;
-; Команда — "Nook.exe" --single-argument "%1": усе після прапорця Chromium вважає
-; однією адресою, тож посилання не може підсунути програмі свої прапорці.
+; The command is "Nook.exe" --single-argument "%1": Chromium treats everything after the flag
+; as a single address, so a link can't slip its own flags to the app.
 
 !define NOOK_CLIENT "Software\Clients\StartMenuInternet\Nook"
 !define NOOK_PROGID "Software\Classes\NookURL"
@@ -21,7 +21,7 @@
   WriteRegStr HKCU "${NOOK_PROGID}" "FriendlyTypeName" "Nook URL"
   WriteRegStr HKCU "${NOOK_PROGID}\Application" "ApplicationName" "Nook"
   WriteRegStr HKCU "${NOOK_PROGID}\Application" "ApplicationIcon" "${NOOK_EXE},0"
-  WriteRegStr HKCU "${NOOK_PROGID}\Application" "ApplicationDescription" "Приватний браузер із просторами"
+  WriteRegStr HKCU "${NOOK_PROGID}\Application" "ApplicationDescription" "Private browser with spaces"
   WriteRegStr HKCU "${NOOK_PROGID}\DefaultIcon" "" "${NOOK_EXE},0"
   WriteRegStr HKCU "${NOOK_PROGID}\shell\open\command" "" '"${NOOK_EXE}" --single-argument "%1"'
 
@@ -30,20 +30,20 @@
   WriteRegStr HKCU "${NOOK_CLIENT}\shell\open\command" "" '"${NOOK_EXE}"'
   WriteRegStr HKCU "${NOOK_CLIENT}\Capabilities" "ApplicationName" "Nook"
   WriteRegStr HKCU "${NOOK_CLIENT}\Capabilities" "ApplicationIcon" "${NOOK_EXE},0"
-  WriteRegStr HKCU "${NOOK_CLIENT}\Capabilities" "ApplicationDescription" "Приватний браузер із просторами"
+  WriteRegStr HKCU "${NOOK_CLIENT}\Capabilities" "ApplicationDescription" "Private browser with spaces"
   WriteRegStr HKCU "${NOOK_CLIENT}\Capabilities\StartMenu" "StartMenuInternet" "Nook"
   WriteRegStr HKCU "${NOOK_CLIENT}\Capabilities\URLAssociations" "http" "NookURL"
   WriteRegStr HKCU "${NOOK_CLIENT}\Capabilities\URLAssociations" "https" "NookURL"
 
   WriteRegStr HKCU "Software\RegisteredApplications" "Nook" "${NOOK_CLIENT}\Capabilities"
 
-  ; Повідомляємо Провідник, що асоціації змінилися.
+  ; Notify Explorer that the associations have changed.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
 !macro customUnInstall
-  ; Під час оновлення старе видаляється перед встановленням нового: реєстрацію лишаємо,
-  ; інакше Windows на мить «забув» би, що Nook — браузер за замовчуванням.
+  ; During an update the old version is removed before the new one is installed: keep the registration,
+  ; otherwise Windows would momentarily “forget” that Nook is the default browser.
   ${ifNot} ${isUpdated}
     DeleteRegValue HKCU "Software\RegisteredApplications" "Nook"
     DeleteRegKey HKCU "${NOOK_CLIENT}"

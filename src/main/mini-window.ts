@@ -1,9 +1,9 @@
-// Міні-вікно (як Little Arc): посилання ззовні відкривається в окремому маленькому вікні,
-// а не новою вкладкою. Подивилися й закрили, або одним кліком перенесли сторінку в простір.
+// Mini window (like Little Arc): an external link opens in a separate small window
+// rather than a new tab. Take a look and close it, or move the page into a space with one click.
 //
-// Вікно без системної рамки: зверху смуга (сторінка mini.html з адресою й кнопками),
-// під нею сайт у WebContentsView. Сайт працює в сесії простору, тож бачить ваші входи.
-// Про простори, вкладки й налаштування вікно не знає: усе це робить Browser через MiniHost.
+// A window without a system frame: a bar on top (the mini.html page with the address and buttons),
+// the site in a WebContentsView below it. The site runs in a space's session, so it sees your logins.
+// The window knows nothing about spaces, tabs or settings: Browser does all that via MiniHost.
 import { join } from 'node:path'
 import { BrowserWindow, Menu, WebContentsView, clipboard, screen, shell } from 'electron'
 import type { ContextMenuParams, Input, MenuItemConstructorOptions, WebContents } from 'electron'
@@ -13,25 +13,25 @@ import { allowHttp, wasUpgraded } from './https'
 import { currentLang, tr } from './i18n'
 import { isWebUrl, toUrl } from './url'
 
-/** Висота смуги з адресою й кнопками. */
+/** Height of the bar with the address and buttons. */
 const BAR = 40
-// Багато сайтів для комп'ютера розраховані щонайменше на 1000–1024 px (видача DuckDuckGo,
-// наприклад, має ширину 1000): вужче вікно дало б горизонтальну прокрутку.
+// Many desktop sites are designed for at least 1000–1024 px (DuckDuckGo results,
+// for example, are 1000 wide): a narrower window would get horizontal scrolling.
 const WIDTH = 1060
 const HEIGHT = 720
-/** Розмір, до якого користувач розтягнув міні-вікно: наступні відкриваються такими ж (до перезапуску). */
+/** The size the user resized a mini window to: the next ones open at the same size (until restart). */
 let lastSize: { width: number; height: number } | null = null
-/** Кожне наступне міні-вікно трохи зсунуте, щоб не лягти точно на попереднє. */
+/** Each next mini window is offset slightly so it doesn't land exactly on the previous one. */
 const CASCADE = 28
 
 export interface MiniHost {
-  /** Простір, у чиїй сесії відкрито сайт (для назви й кольору на кнопці «У простір»). */
+  /** The space whose session the site is opened in (for the name and color on the "To space" button). */
   workspace(): { name: string; color: string }
-  /** Усі простори для меню «У який простір». */
+  /** All spaces, for the "To which space" menu. */
   spaces(): { id: string; name: string }[]
-  /** «У простір»: відкрити адресу вкладкою в просторі (за замовчуванням — у просторі вікна). */
+  /** "To space": open the address as a tab in a space (by default, the window's space). */
   toSpace(url: string, wsId: string): void
-  /** Сайт відкриває посилання в новій вкладці: воно йде в простір, а не в нове міні-вікно. */
+  /** The site opens a link in a new tab: it goes to a space, not to a new mini window. */
   openLink(url: string): void
   closed(): void
 }
@@ -41,7 +41,7 @@ export class MiniWindow {
   private readonly site: WebContentsView
   private loading = false
   private focusSeq = 0
-  /** Хост, для якого сторінка помилки пропонує «Продовжити через HTTP». */
+  /** The host for which the error page offers "Continue over HTTP". */
   private httpFallbackHost: string | undefined
 
   constructor(
@@ -65,7 +65,7 @@ export class MiniWindow {
       show: false,
       title: 'Nook',
       backgroundColor: '#1b1a20',
-      // Як вікно налаштувань: без рамки й без titleBarOverlay, кнопки малює смуга.
+      // Like the settings window: no frame and no titleBarOverlay; the bar draws the buttons.
       titleBarStyle: 'hidden',
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
@@ -76,8 +76,8 @@ export class MiniWindow {
       },
     })
     this.win = win
-    // Без меню програми: його гарячі клавіші (Ctrl+W тощо) діяли б на головне вікно.
-    // Свої клавіші міні-вікна — у keys().
+    // No application menu: its shortcuts (Ctrl+W etc.) would act on the main window.
+    // The mini window's own shortcuts are in keys().
     win.setMenu(null)
 
     const bar = win.webContents
@@ -101,7 +101,7 @@ export class MiniWindow {
     win.contentView.addChildView(this.site)
     this.place()
     win.on('resize', () => this.place())
-    // Лише зміна розміру мишею (не розгортання на весь екран) стає розміром для наступних вікон.
+    // Only resizing with the mouse (not maximizing) becomes the size for the next windows.
     win.on('resized', () => {
       if (win.isMaximized()) return
       const [w, h] = win.getSize()
@@ -112,7 +112,7 @@ export class MiniWindow {
 
     win.once('ready-to-show', () => {
       win.show()
-      // З адресою — фокус на сайт; порожнє вікно — фокус в адресу, щоб одразу вводити.
+      // With an address — focus the site; an empty window — focus the address, to type right away.
       if (url) this.site.webContents.focus()
       else this.focusAddress()
     })
@@ -134,7 +134,7 @@ export class MiniWindow {
     if (!this.win.isDestroyed()) this.win.close()
   }
 
-  /** Команди смуги цього вікна. */
+  /** Commands from this window's bar. */
   handle(c: Command): void {
     const wc = this.site.webContents
     switch (c.type) {
@@ -156,7 +156,7 @@ export class MiniWindow {
     }
   }
 
-  /** Надсилає смузі поточний стан. */
+  /** Sends the current state to the bar. */
   push(): void {
     if (this.win.isDestroyed()) return
     const wc = this.site.webContents
@@ -192,8 +192,8 @@ export class MiniWindow {
   }
 
   /**
-   * Меню «У який простір». Інший простір — інша сесія: сторінка відкриється там
-   * з його cookies, тобто можливо вже без вашого входу.
+   * The "To which space" menu. Another space is another session: the page will open there
+   * with its cookies, i.e. possibly without your login.
    */
   private spaceMenu(x: number, y: number): void {
     const items: MenuItemConstructorOptions[] = this.host.spaces().map((w) => ({
@@ -202,12 +202,12 @@ export class MiniWindow {
       checked: w.id === this.wsId,
       click: () => this.toSpace(w.id),
     }))
-    // x, y — лівий нижній кут кнопки ▾ (від смуги); без них — під смугою.
+    // x, y — the bottom-left corner of the ▾ button (relative to the bar); without them — below the bar.
     const ok = Number.isFinite(x) && Number.isFinite(y)
     Menu.buildFromTemplate(items).popup({ window: this.win, x: ok ? Math.round(x) : 0, y: ok ? Math.round(y) : BAR })
   }
 
-  /** Гарячі клавіші міні-вікна (і на смузі, і на сайті). */
+  /** Mini window shortcuts (both on the bar and on the site). */
   private keys(e: Electron.Event, input: Input): void {
     if (input.type !== 'keyDown') return
     const wc = this.site.webContents
@@ -224,9 +224,9 @@ export class MiniWindow {
     if (done) e.preventDefault()
   }
 
-  /** Підписується на події сайту. Спрощена версія Browser.wire: одна сторінка, без вкладок. */
+  /** Subscribes to the site's events. A simplified version of Browser.wire: one page, no tabs. */
   private wire(wc: WebContents): void {
-    // Не даємо WebRTC розкривати локальні IP-адреси (як у вкладках).
+    // Don't let WebRTC reveal local IP addresses (same as in tabs).
     wc.setWebRTCIPHandlingPolicy('default_public_interface_only')
     const update = (): void => this.push()
     wc.on('did-start-loading', () => {
@@ -245,7 +245,7 @@ export class MiniWindow {
     wc.on('did-navigate-in-page', (_e, _url, isMainFrame) => {
       if (isMainFrame) update()
     })
-    // Сторінка не відкрилася: та сама сторінка помилки, що й у вкладках.
+    // The page failed to open: the same error page as in tabs.
     wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return
       const httpsFailed = wasUpgraded(url) && ![-105, -106, -137].includes(code)
@@ -261,7 +261,7 @@ export class MiniWindow {
       if (/^(mailto|tel):/i.test(e.url)) void shell.openExternal(e.url)
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
-      // Спливні вікна входу (Google тощо) лишаються вікнами: їм потрібен window.opener.
+      // Sign-in popups (Google etc.) stay windows: they need window.opener.
       if (disposition === 'new-window' && isWebUrl(url)) {
         return {
           action: 'allow',
@@ -284,7 +284,7 @@ export class MiniWindow {
     })
   }
 
-  /** Коротке контекстне меню сайту: посилання, виділений текст, поля вводу. */
+  /** A short context menu for the site: links, selected text, input fields. */
   private menu(wc: WebContents, p: ContextMenuParams): void {
     const items: MenuItemConstructorOptions[] = []
     if (p.linkURL && isWebUrl(p.linkURL)) {

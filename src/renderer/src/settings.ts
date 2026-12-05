@@ -1,4 +1,4 @@
-// Точка входу вікна налаштувань (див. main/settings-window.ts).
+// Entry point of the settings window (see main/settings-window.ts).
 import { mount } from 'svelte'
 import Settings from './Settings.svelte'
 import './settings.css'

@@ -16,7 +16,7 @@
     setLang(next.lang)
     s = next
     if (!editing) text = next.url
-    // Головний процес просить фокус в адресі (порожнє вікно, Ctrl+L).
+    // The main process asks to focus the address field (empty window, Ctrl+L).
     if (next.focusSeq !== lastFocus) {
       lastFocus = next.focusSeq
       queueMicrotask(() => {
@@ -27,7 +27,7 @@
   })
   cmd({ type: 'miniReady' })
 
-  /** Без фокусу показуємо лише домен: так видно, куди веде посилання. */
+  /** Without focus, show only the domain: that way you can see where the link leads. */
   function hostOf(url: string): string {
     try {
       return new URL(url).host.replace(/^www\./, '')
@@ -56,7 +56,7 @@
     }
   }
 
-  /** Меню просторів під кнопкою ▾ (від її лівого нижнього кута). */
+  /** Spaces menu under the ▾ button (from its bottom-left corner). */
   function spaceMenu(e: MouseEvent): void {
     const r = (e.currentTarget as HTMLElement).closest('.split')!.getBoundingClientRect()
     cmd({ type: 'miniSpaceMenu', x: r.left, y: r.bottom + 4 })
@@ -97,7 +97,7 @@
     <button class="icon" title={copied ? t('mini.copied') : t('mini.copyLink')} onclick={copy}>
       <Icon name={copied ? 'clipboard' : 'link'} size={15} />
     </button>
-    <!-- Подвійна кнопка: основна частина — у простір вікна, ▾ — вибрати інший простір. -->
+    <!-- Split button: the main part moves to the window's space, ▾ picks another space. -->
     <div class="split">
       <button
         class="space"
@@ -113,7 +113,7 @@
       </button>
     </div>
   {/if}
-  <!-- Кнопка ✕ — остання, як у вікні налаштувань (зони перетягування йдуть у порядку документа). -->
+  <!-- The ✕ button comes last, as in the settings window (drag regions apply in document order). -->
   <button class="close" title={t('mini.close')} onclick={() => cmd({ type: 'miniClose' })}>
     <Icon name="close" size={16} />
   </button>
@@ -122,7 +122,7 @@
 </div>
 
 <style>
-  /* Уся смуга — зона перетягування вікна; кнопки й адреса — ні. */
+  /* The whole bar is a window drag region; the buttons and address are not. */
   .bar {
     position: relative;
     height: 40px;
@@ -186,7 +186,7 @@
     user-select: text;
   }
 
-  /* Порожнє місце між адресою й кнопками — за нього зручно тягнути вікно. */
+  /* Empty space between the address and the buttons: handy for dragging the window. */
   .spacer {
     flex: 1;
     min-width: 12px;
@@ -249,7 +249,7 @@
     color: #fff;
   }
 
-  /* Тонка смужка завантаження внизу смуги. */
+  /* Thin loading bar at the bottom of the bar. */
   .progress {
     position: absolute;
     left: 0;

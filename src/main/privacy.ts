@@ -1,15 +1,15 @@
-// Налаштування приватності для кожної сесії (кожен простір має власну сесію).
+// Privacy settings for each session (every space has its own session).
 //
-// Тут єдиний власник мережевих обробників сесії. Electron дозволяє лише один обробник
-// на кожну подію webRequest (новий тихо замінює старий), тому етапи викликаються по черзі
-// з одного місця:
+// This is the sole owner of the session's network handlers. Electron allows only one handler
+// per webRequest event (a new one silently replaces the old one), so the stages are called in turn
+// from a single place:
 //
-//   onBeforeRequest:     тайм-аут HTTPS → HTTPS (http→https) → блокування реклами й трекерів
-//   onBeforeSendHeaders: сигнали «не відстежувати» (GPC, DNT)
-//   onHeadersReceived:   CSP-правила блокувальника
+//   onBeforeRequest:     HTTPS timeout → HTTPS (http→https) → ad and tracker blocking
+//   onBeforeSendHeaders: “do not track” signals (GPC, DNT)
+//   onHeadersReceived:   blocker CSP rules
 //
-// Дозволи сайтів (камера, геолокація…) налаштовує Browser: йому потрібні вкладки,
-// інтерфейс і збережені рішення простору. Див. permissions.ts.
+// Site permissions (camera, geolocation…) are set up by Browser: it needs the tabs,
+// the UI and the space's saved decisions. See permissions.ts.
 import type { Session } from 'electron'
 import { enableAdblock, filterHeaders, filterRequest } from './adblock'
 import { failFast, httpsUpgrade } from './https'
@@ -20,7 +20,7 @@ export function harden(ses: Session): void {
   if (hardened.has(ses)) return
   hardened.add(ses)
 
-  // Перевірка орфографії в Electron завантажує словники із серверів Google.
+  // Spellchecking in Electron downloads dictionaries from Google's servers.
   ses.setSpellCheckerEnabled(false)
 
   ses.webRequest.onBeforeRequest((details, callback) => {
@@ -39,6 +39,6 @@ export function harden(ses: Session): void {
 
   ses.webRequest.onHeadersReceived((details, callback) => filterHeaders(details, callback))
 
-  // Косметичні фільтри блокувальника (preload-скрипт у сторінках).
+  // The blocker's cosmetic filters (a preload script in pages).
   enableAdblock(ses)
 }

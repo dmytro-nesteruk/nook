@@ -1,5 +1,5 @@
-// Завантаження фавіконок. Головний процес завантажує іконку через сесію вкладки і віддає
-// інтерфейсу маленький data: URL, тож сам інтерфейс нічого з мережі не тягне.
+// Favicon loading. The main process downloads the icon through the tab's session and hands
+// the UI a small data: URL, so the UI itself fetches nothing from the network.
 import { nativeImage } from 'electron'
 import type { Session } from 'electron'
 
@@ -9,10 +9,10 @@ const TARGET = 32
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 const isPng = (buf: Buffer): boolean => buf.subarray(0, 4).equals(PNG_MAGIC)
-/** ICO: зарезервовано = 0, тип = 1 (іконка). */
+/** ICO: reserved = 0, type = 1 (icon). */
 const isIco = (buf: Buffer): boolean => buf.length >= 6 && buf.readUInt16LE(0) === 0 && buf.readUInt16LE(2) === 1
 
-/** PNG/JPEG → data: URL з PNG 32×32 (через nativeImage). */
+/** PNG/JPEG → data: URL with a 32×32 PNG (via nativeImage). */
 function toPngDataUrl(buf: Buffer): string | null {
   const img = nativeImage.createFromBuffer(buf)
   if (img.isEmpty()) return null
@@ -20,11 +20,11 @@ function toPngDataUrl(buf: Buffer): string | null {
 }
 
 /**
- * ICO — контейнер з кількома картинками різних розмірів (PNG або BMP).
- * nativeImage його не читає, тож розбираємо самі:
- *   заголовок (6 Б) → записи по 16 Б (ширина, висота, …, розмір, зміщення) → дані.
- * Беремо картинку, найближчу до 32×32. PNG декодуємо через nativeImage, а BMP загортаємо
- * в ICO з однією картинкою: інтерфейс (Chromium) показує ICO сам.
+ * ICO is a container with several images of different sizes (PNG or BMP).
+ * nativeImage can't read it, so we parse it ourselves:
+ *   header (6 B) → 16-byte entries (width, height, …, size, offset) → data.
+ * We take the image closest to 32×32. PNG is decoded via nativeImage, while BMP is wrapped
+ * into a single-image ICO: the UI (Chromium) displays ICO on its own.
  */
 function fromIco(buf: Buffer): string | null {
   const count = buf.readUInt16LE(4)
@@ -33,20 +33,20 @@ function fromIco(buf: Buffer): string | null {
   for (let i = 0; i < count; i++) {
     const at = 6 + i * 16
     if (at + 16 > buf.length) break
-    const size = buf[at] || 256 // 0 означає 256
+    const size = buf[at] || 256 // 0 means 256
     const length = buf.readUInt32LE(at + 8)
     const offset = buf.readUInt32LE(at + 12)
     if (length > 0 && offset + length <= buf.length) entries.push({ size, offset, length })
   }
   if (!entries.length) return null
-  // Найменша з тих, що не менші за 32; якщо таких немає — найбільша.
+  // The smallest of those not smaller than 32; if there are none, the largest.
   const big = entries.filter((e) => e.size >= TARGET).sort((a, b) => a.size - b.size)
   const best = big[0] ?? entries.sort((a, b) => b.size - a.size)[0]
   const data = buf.subarray(best.offset, best.offset + best.length)
 
   if (isPng(data)) return toPngDataUrl(data)
 
-  // BMP: збираємо ICO з однієї картинки (копіюємо її 16-байтовий запис, міняємо зміщення).
+  // BMP: build a single-image ICO (copy its 16-byte entry, change the offset).
   const index = entries.indexOf(best)
   const header = Buffer.alloc(6 + 16)
   header.writeUInt16LE(0, 0)
@@ -66,7 +66,7 @@ function decode(buf: Buffer, type: string): string | null {
   return toPngDataUrl(buf)
 }
 
-/** Завантажує фавіконку через сесію вкладки і повертає маленький data: URL. */
+/** Downloads the favicon through the tab's session and returns a small data: URL. */
 export async function fetchFavicon(ses: Session, url: string | undefined): Promise<string | null> {
   if (!url) return null
   try {

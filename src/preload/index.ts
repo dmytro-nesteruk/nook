@@ -1,5 +1,5 @@
-// Міст між сторінками Nook (бічна панель, верхній шар, вікно налаштувань, смуга міні-вікна)
-// і головним процесом. Сторінки сайтів цього preload не отримують.
+// Bridge between Nook's pages (sidebar, overlay, settings window, mini window bar)
+// and the main process. Site pages don't get this preload.
 import { contextBridge, ipcRenderer } from 'electron'
 import { injectBrowserAction } from 'electron-chrome-extensions/browser-action'
 import type { Command } from '../shared/types'
@@ -14,8 +14,8 @@ contextBridge.exposeInMainWorld('nook', {
   },
 })
 
-// Кнопки розширень (<browser-action-list>) — лише в бічній панелі головного вікна.
-// Решта сторінок Nook (верхній шар, налаштування, міні-вікно) їх не мають.
-// (Preload перевіряється з типами Node, без DOM, тож location беремо через globalThis.)
+// Extension buttons (<browser-action-list>) are only in the main window's sidebar.
+// Nook's other pages (overlay, settings, mini window) don't have them.
+// (The preload is type-checked with Node types and no DOM, so we get location via globalThis.)
 const { pathname } = (globalThis as unknown as { location: { pathname: string } }).location
 if (!/\/(overlay|settings|mini)\.html$/.test(pathname)) injectBrowserAction()

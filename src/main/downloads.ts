@@ -1,7 +1,7 @@
-// Завантаження файлів. Кожен простір має свою сесію, тож слухаємо will-download у кожній.
-// Файли зберігаємо одразу у вибрану папку (за замовчуванням — системна «Завантаження»,
-// без діалогу, як у Chrome) або щоразу питаємо, куди — залежно від налаштувань;
-// список живе лише в пам'яті — історія завантажень на диск не пишеться.
+// File downloads. Each space has its own session, so we listen for will-download in each one.
+// Files are saved straight to the chosen folder (by default the system "Downloads" folder,
+// without a dialog, like Chrome) or we ask where every time — depending on settings;
+// the list lives only in memory — download history is never written to disk.
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
@@ -10,9 +10,9 @@ import type { DownloadItem, Session } from 'electron'
 import type { DownloadInfo, DownloadSettings } from '../shared/types'
 import { tr } from './i18n'
 
-/** Скільки завершених завантажень тримати в списку. */
+/** How many finished downloads to keep in the list. */
 const KEEP = 20
-/** Прогрес надсилаємо інтерфейсу не частіше (updated приходить дуже часто). */
+/** Progress is sent to the UI no more often than this (updated fires very often). */
 const PROGRESS_MS = 250
 
 interface Entry {
@@ -24,16 +24,16 @@ interface Entry {
 export class Downloads {
   private readonly entries: Entry[] = []
   private readonly sessions = new WeakSet<Session>()
-  /** Шляхи, які вже зайняті завантаженнями, що ще не дописані на диск. */
+  /** Paths already taken by downloads that haven't finished writing to disk yet. */
   private readonly reserved = new Set<string>()
   private progressTimer: NodeJS.Timeout | undefined
 
-  /** Остання папка, яку вибрали в діалозі (лише в пам'яті): діалог відкриється в ній. */
+  /** The last folder chosen in the dialog (memory only): the dialog will open in it. */
   private lastDir: string | null = null
 
   /**
-   * onChange — список змінився (новий файл, прогрес, завершення);
-   * settings — поточні налаштування (читаємо щоразу: їх можна змінити будь-коли).
+   * onChange — the list changed (new file, progress, completion);
+   * settings — current settings (read every time: they can change at any moment).
    */
   constructor(
     private readonly onChange: () => void,
@@ -50,30 +50,30 @@ export class Downloads {
     ses.on('will-download', (_e, item) => this.start(item))
   }
 
-  /** Папка для збереження без питань; null — треба спитати користувача. */
+  /** Folder to save to without asking; null means the user must be asked. */
   private targetDir(): string | null {
     const { ask, dir } = this.settings()
     if (ask) return null
     if (!dir) return app.getPath('downloads')
-    // Вибраної папки немає (від'єднали диск, видалили) — не зберігаємо кудись мовчки, а питаємо.
+    // The chosen folder is missing (drive disconnected, folder deleted) — don't silently save somewhere else, ask instead.
     return existsSync(dir) ? dir : null
   }
 
   private start(item: DownloadItem): void {
     const dir = this.targetDir()
     if (dir) {
-      // Шлях, заданий тут (синхронно, у will-download), вимикає діалог «Зберегти як».
+      // A path set here (synchronously, in will-download) disables the "Save as" dialog.
       const path = this.freePath(dir, item.getFilename())
       item.setSavePath(path)
       this.reserved.add(path)
     } else {
-      // Шлях не задано — Electron сам покаже діалог із цими параметрами.
+      // No path set — Electron shows the dialog itself with these options.
       const base = this.lastDir ?? this.settings().dir ?? app.getPath('downloads')
       item.setSaveDialogOptions({ title: tr('downloads.saveTitle'), defaultPath: join(base, item.getFilename()) })
     }
 
-    // Запис у списку з'являється, щойно відомий шлях: одразу, або після діалогу.
-    // Якщо в діалозі натиснули «Скасувати», шляху так і не буде — і запису теж.
+    // The list entry appears as soon as the path is known: right away, or after the dialog.
+    // If "Cancel" was pressed in the dialog, there will never be a path — and no entry either.
     let entry: Entry | null = null
     const tracked = (): Entry | null => {
       if (entry) return entry
@@ -97,7 +97,7 @@ export class Downloads {
       if (!e) return
       e.info.received = item.getReceivedBytes()
       e.info.total = item.getTotalBytes()
-      // 'interrupted' тут — тимчасовий обрив, Chromium ще може відновити; остаточний стан — у done.
+      // 'interrupted' here is a temporary break that Chromium may still resume; the final state comes in done.
       e.info.state = state === 'interrupted' ? 'interrupted' : 'progressing'
       this.progressTimer ??= setTimeout(() => {
         this.progressTimer = undefined
@@ -114,7 +114,7 @@ export class Downloads {
     })
   }
 
-  /** Вільна назва в папці: file.pdf, file (1).pdf, file (2).pdf… */
+  /** A free name in the folder: file.pdf, file (1).pdf, file (2).pdf… */
   private freePath(dir: string, filename: string): string {
     const ext = extname(filename)
     const base = filename.slice(0, filename.length - ext.length) || 'download'
@@ -123,7 +123,7 @@ export class Downloads {
       if (!existsSync(path) && !this.reserved.has(path)) return path
     }
   }
-  /** Лишає не більше KEEP записів: активні не чіпаємо, найстаріші завершені прибираємо. */
+  /** Keeps at most KEEP entries: active ones are left alone, the oldest finished ones are removed. */
   private trim(): void {
     for (let i = this.entries.length - 1; i >= 0 && this.entries.length > KEEP; i--) {
       if (this.entries[i].info.state !== 'progressing') this.entries.splice(i, 1)
@@ -141,7 +141,7 @@ export class Downloads {
     }
   }
 
-  /** Прибирає зі списку все, що вже не вантажиться (самі файли лишаються на диску). */
+  /** Removes everything that is no longer downloading from the list (the files themselves stay on disk). */
   clear(): void {
     for (let i = this.entries.length - 1; i >= 0; i--) {
       if (this.entries[i].info.state !== 'progressing') this.entries.splice(i, 1)

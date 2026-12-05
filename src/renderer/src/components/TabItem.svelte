@@ -19,7 +19,7 @@
 
   const activate = (): void => cmd({ type: 'activateTab', tabId: tab.id })
 
-  /** Ctrl+клік — показати вкладку поруч з активною (розділення). */
+  /** Ctrl+click: show the tab beside the active one (split view). */
   function onclick(e: MouseEvent): void {
     if (e.ctrlKey || e.metaKey) cmd({ type: 'splitTab', tabId: tab.id })
     else activate()
@@ -27,7 +27,7 @@
   const close = (): void => cmd({ type: 'closeTab', tabId: tab.id })
 
   function onmousedown(e: MouseEvent): void {
-    // Без цього середня кнопка вмикає автопрокрутку.
+    // Without this, middle click turns on autoscroll.
     if (e.button === 1) e.preventDefault()
   }
 

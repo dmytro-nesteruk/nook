@@ -1,19 +1,19 @@
-# Збірка інсталятора: pnpm dist → dist/Nook-Setup-<версія>.exe
-# appId має збігатися з AppUserModelID у src/main/index.ts.
+# Installer build: pnpm dist → dist/Nook-Setup-<version>.exe
+# appId must match the AppUserModelID in src/main/index.ts.
 appId: local.nook.browser
 productName: Nook
 directories:
   buildResources: build
   output: dist
-# У програму йде лише зібраний код (out/) і package.json; залежності (блокувальник реклами)
-# electron-builder додає сам.
+# Only the built code (out/) and package.json go into the app; dependencies (the ad blocker)
+# are added by electron-builder itself.
 files:
   - out/**
   - package.json
-# Запобіжники Electron (вшиваються в Nook.exe): зібрана програма не стане голим Node
-# (ELECTRON_RUN_AS_NODE), не послухає NODE_OPTIONS чи --inspect (через них можна було б
-# виконати свій код у браузері) і завантажить лише перевірений app.asar.
-# Cookies на диску шифруються засобами Windows (DPAPI).
+# Electron fuses (baked into Nook.exe): the built app won't turn into bare Node
+# (ELECTRON_RUN_AS_NODE), won't honor NODE_OPTIONS or --inspect (they could be used to
+# run arbitrary code in the browser) and will load only a verified app.asar.
+# Cookies on disk are encrypted with Windows facilities (DPAPI).
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
@@ -21,22 +21,22 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
   enableCookieEncryption: true
-# Самооновлення: звідки встановлений Nook бере нові версії (README, «Випуск нової версії»).
-# Випуски лежать у публічному репозиторії GitHub із кодом Nook (вкладка Releases).
-# Встановлений Nook читає звідси, чи є нова версія; pnpm release сюди викладає.
+# Self-update: where an installed Nook gets new versions from (README, “Releasing a new version”).
+# Releases live in the public GitHub repository with Nook's code (the Releases tab).
+# An installed Nook checks here for a new version; pnpm release uploads here.
 publish:
   provider: github
   owner: dmytro-nesteruk
   repo: nook
-  # Одразу опублікований випуск (не чернетка): інакше встановлені Nook його не побачать.
+  # Publish the release immediately (not as a draft): otherwise installed copies of Nook won't see it.
   releaseType: release
 win:
   target: nsis
   icon: build/icon.png
 nsis:
   artifactName: Nook-Setup-${version}.${ext}
-  # Звичайний короткий майстер: для вашого користувача, без прав адміністратора,
-  # у %LOCALAPPDATA%\Programs\Nook (папку можна змінити).
+  # A regular short wizard: for your user, without administrator rights,
+  # into %LOCALAPPDATA%\Programs\Nook (the folder can be changed).
   oneClick: false
   perMachine: false
   allowElevation: false
@@ -44,7 +44,7 @@ nsis:
   shortcutName: Nook
   createDesktopShortcut: true
   runAfterFinish: true
-  # Профіль (простори, входи) при видаленні програми лишається: перевстановлення його підхопить.
+  # The profile (spaces, sign-ins) is kept when the app is uninstalled: a reinstall will pick it up.
   deleteAppDataOnUninstall: false
-  # Реєстрація браузером у Windows (див. коментарі у файлі).
+  # Registration as a browser in Windows (see the comments in the file).
   include: build/installer.nsh

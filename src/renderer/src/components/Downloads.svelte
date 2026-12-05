@@ -7,7 +7,7 @@
 
   let { downloads }: { downloads: DownloadInfo[] } = $props()
 
-  /** Скільки рядків показувати, доки список не розгорнуто. */
+  /** How many rows to show while the list is collapsed. */
   const COLLAPSED = 3
   let expanded = $state(false)
   const shown = $derived(expanded ? downloads : downloads.slice(0, COLLAPSED))
@@ -202,7 +202,7 @@
     transition: width 0.25s linear;
   }
 
-  /* Розмір невідомий: смужка, що їздить туди-сюди. */
+  /* Unknown size: a bar sliding back and forth. */
   .bar.unknown div {
     animation: slide 1.2s ease-in-out infinite alternate;
   }

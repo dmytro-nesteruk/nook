@@ -6,7 +6,7 @@
   import Icon from './Icon.svelte'
   import type { IconName } from './Icon.svelte'
 
-  /** Запити дозволів активної вкладки; показуємо перший, решта чекають у черзі. */
+  /** Permission requests of the active tab; show the first, the rest wait in the queue. */
   let { prompts }: { prompts: PermissionPrompt[] } = $props()
 
   const ICONS: Record<PermissionKey, IconName> = {
@@ -24,7 +24,7 @@
   const host = $derived(prompt ? new URL(prompt.origin).host : '')
   const what = $derived(prompt ? joinList(prompt.keys.map((k) => t(permissionMessage(k)))) : '')
 
-  /** «камеру», «камеру і мікрофон», «а, б і в» */
+  /** "camera", "camera and microphone", "a, b and c" */
   function joinList(items: string[]): string {
     if (items.length < 2) return items[0] ?? ''
     return `${items.slice(0, -1).join(', ')} ${t('list.and')} ${items[items.length - 1]}`

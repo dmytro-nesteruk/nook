@@ -9,7 +9,7 @@
   let text = $state('')
   let input = $state<HTMLInputElement>()
 
-  // Відкриття (Ctrl+F): поле отримує попередній запит, фокус і виділення.
+  // On open (Ctrl+F): the field gets the previous query, focus and selection.
   $effect(() => {
     if (!s.select) return
     text = s.query
@@ -63,7 +63,7 @@
     width: 360px;
     max-width: calc(100% - 24px);
     height: 44px;
-    /* Шар 68 px заввишки: картка 44 px притиснута до низу з відступом 12 px, зверху місце для тіні. */
+    /* Overlay is 68 px tall: the 44 px card sits at the bottom with a 12 px inset, room for the shadow above. */
     margin: 12px auto 0;
     display: flex;
     align-items: center;

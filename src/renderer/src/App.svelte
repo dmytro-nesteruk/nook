@@ -8,8 +8,8 @@
   const ws = $derived(s ? (s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]) : null)
   const sidebarVisible = $derived(!!s && (!s.sidebarHidden || s.peek))
 
-  // Роздільники розділення: у проміжках між панелями (сторінки лежать поверх інтерфейсу,
-  // тож доступні лише ці проміжки). Тягнемо — головний процес перекладає панелі наживо.
+  // Split view dividers: in the gaps between panes (pages sit on top of the UI,
+  // so only these gaps are reachable). While dragging, the main process re-lays out the panes live.
   const panes = $derived(s?.runtime.panes ?? [])
   const split = $derived(ws && panes.length > 1 ? ws.splits.find((sp) => sp.tabs.includes(panes[0].tabId)) : undefined)
   const dividers = $derived(
@@ -23,7 +23,7 @@
   let pending: number[] | null = null
 
   function send(sizes: number[]): void {
-    // Не частіше за кадр: головному процесу досить одного оновлення на кадр.
+    // At most once per frame: one update per frame is enough for the main process.
     const first = !pending
     pending = sizes
     if (!first) return
@@ -56,7 +56,7 @@
     drag = null
   }
 
-  /** Подвійний клік — рівні панелі. */
+  /** Double click: equal panes. */
   function equalize(): void {
     if (split) cmd({ type: 'resizeSplit', splitId: split.id, sizes: split.tabs.map(() => 1 / split.tabs.length) })
   }
@@ -69,12 +69,12 @@
     {#if sidebarVisible}
       <Sidebar {s} {ws} />
     {:else}
-      <!-- Коли панель прихована, наведення на лівий край тимчасово показує її. -->
+      <!-- When the sidebar is hidden, hovering over the left edge shows it temporarily. -->
       <div class="edge" role="presentation" onmouseenter={() => cmd({ type: 'peek', on: true })}></div>
     {/if}
     <main class="main">
-      <!-- Рамка панелі розділення, де фокус: трохи більша за саму панель, тож видно лише
-           облямівку в проміжку між сторінками (сторінки лежать поверх інтерфейсу). -->
+      <!-- Frame around the focused pane: slightly larger than the pane itself, so only the
+           border in the gap between pages is visible (pages sit on top of the UI). -->
       {#each s.runtime.panes as pane (pane.tabId)}
         {#if pane.tabId === ws.activeTabId}
           <div
@@ -134,7 +134,7 @@
     -webkit-app-region: drag;
   }
 
-  /* Координати панелей — від кута вікна, тож рамка фіксована відносно вікна. */
+  /* Pane coordinates are relative to the window corner, so the frame is fixed relative to the window. */
   .pane-focus {
     position: fixed;
     border: 2px solid color-mix(in oklab, var(--ws) 75%, white);
@@ -142,7 +142,7 @@
     pointer-events: none;
   }
 
-  /* Вікно тягнеться за порожні місця (app-region: drag) — роздільник із цього виключаємо. */
+  /* The window is dragged by empty areas (app-region: drag); the divider is excluded from that. */
   .divider {
     position: fixed;
     -webkit-app-region: no-drag;

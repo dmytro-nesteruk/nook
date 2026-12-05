@@ -1,4 +1,4 @@
-// Типи, спільні для головного процесу та інтерфейсу.
+// Types shared between the main process and the UI.
 
 import type { Lang, LangSetting, MessageKey } from './i18n'
 
@@ -6,14 +6,14 @@ export interface Tab {
   id: string
   url: string
   title: string
-  /** Фавіконка як data: URL (інтерфейс сам нічого не завантажує з мережі). */
+  /** Favicon as a data: URL (the UI itself loads nothing from the network). */
   favicon: string | null
   pinned: boolean
-  /** Адреса, до якої повертається закріплена вкладка після вивантаження. */
+  /** The address a pinned tab returns to after being unloaded. */
   pinnedUrl?: string
 }
 
-/** Дозволи, про які ми питаємо користувача. */
+/** Permissions we ask the user about. */
 export type PermissionKey = 'camera' | 'microphone' | 'geolocation' | 'notifications' | 'clipboard-read' | 'midi'
 
 export const PERMISSION_KEYS: readonly PermissionKey[] = ['camera', 'microphone', 'geolocation', 'notifications', 'clipboard-read', 'midi']
@@ -24,14 +24,14 @@ export const permissionMessage = (key: PermissionKey): MessageKey => `perm.${key
 /** Translation key of a permission's short name (permName.camera, …), e.g. for menus. */
 export const permissionName = (key: PermissionKey): MessageKey => `permName.${key}`
 
-/** Збережені рішення одного сайту. */
+/** Saved decisions for one site. */
 export type SitePermissions = Partial<Record<PermissionKey, 'allow' | 'deny'>>
 
-/** Запит дозволу, що чекає на відповідь користувача. */
+/** A permission request waiting for the user's answer. */
 export interface PermissionPrompt {
   id: string
   tabId: string
-  /** Хто просить: origin, наприклад https://meet.google.com */
+  /** Who is asking: the origin, e.g. https://meet.google.com */
   origin: string
   keys: PermissionKey[]
 }
@@ -42,30 +42,30 @@ export interface Workspace {
   color: string
   activeTabId: string | null
   tabs: Tab[]
-  /** origin → збережені рішення щодо дозволів (окремо для кожного простору). */
+  /** origin → saved permission decisions (separate for each space). */
   permissions: Record<string, SitePermissions>
-  /** Розділення: групи вкладок, показаних поруч. */
+  /** Split views: groups of tabs shown side by side. */
   splits: Split[]
   /**
-   * Тимчасовий простір: сесія лише в пам'яті, на диск не зберігається, усе стирається
-   * при закритті простору або браузера.
+   * Temporary space: the session lives only in memory, nothing is saved to disk, everything is wiped
+   * when the space or the browser is closed.
    */
   temporary?: boolean
 }
 
-/** Найвужча панель розділення — частка його ширини. */
+/** The narrowest split view pane, as a fraction of its width. */
 export const SPLIT_MIN_SHARE = 0.15
 
-/** Розділення (split view): 2–3 вкладки поруч зліва направо. */
+/** Split view: 2–3 tabs side by side, left to right. */
 export interface Split {
   id: string
-  /** Вкладки зліва направо. */
+  /** Tabs from left to right. */
   tabs: string[]
-  /** Частки ширини (сума — 1), по одній на вкладку. */
+  /** Width fractions (summing to 1), one per tab. */
   sizes: number[]
 }
 
-/** Панель розділення на екрані (координати у вікні) — для рамки активної панелі й розділювачів. */
+/** A split view pane on screen (window coordinates), for the active pane's frame and the dividers. */
 export interface PaneRect {
   tabId: string
   x: number
@@ -81,7 +81,7 @@ export interface WindowBounds {
   height: number
 }
 
-/** Те, що зберігається на диску між запусками. */
+/** What is saved to disk between launches. */
 export type DnsProvider = 'quad9' | 'mullvad' | 'cloudflare' | 'system'
 
 export const DNS_PROVIDERS: readonly DnsProvider[] = ['quad9', 'mullvad', 'cloudflare', 'system']
@@ -98,9 +98,9 @@ export interface PersistedState {
   activeWorkspaceId: string
   sidebarHidden: boolean
   workspaces: Workspace[]
-  /** Сайти, де блокування реклами вимкнене (хост без www.; покриває й піддомени). */
+  /** Sites where ad blocking is disabled (host without www.; also covers subdomains). */
   adblockAllowlist: string[]
-  /** Сервер для зашифрованого DNS (див. main/dns.ts). */
+  /** Server for encrypted DNS (see main/dns.ts). */
   dns: DnsProvider
   downloads: DownloadSettings
   /** Interface language; 'system' follows Windows. */
@@ -109,25 +109,25 @@ export interface PersistedState {
   windowMaximized?: boolean
 }
 
-/** Те, що головний процес надсилає інтерфейсу. */
+/** What the main process sends to the UI. */
 export interface UiState {
   activeWorkspaceId: string
   sidebarHidden: boolean
-  /** Панель тимчасово показана, хоча вона прихована. */
+  /** The sidebar is temporarily shown even though it is hidden. */
   peek: boolean
   workspaces: Workspace[]
-  /** Запити дозволів, що чекають на відповідь. */
+  /** Permission requests waiting for an answer. */
   prompts: PermissionPrompt[]
-  /** Завантаження цього запуску (новіші першими). */
+  /** Downloads from this launch (newest first). */
   downloads: DownloadInfo[]
   /**
-   * Сесія (partition) активного простору для кнопок розширень; null — кнопок немає
-   * (розширень не встановлено або простір тимчасовий).
+   * Session (partition) of the active space for the extension buttons; null means no buttons
+   * (no extensions installed, or the space is temporary).
    */
   extensionsPartition: string | null
   /** Resolved interface language. */
   lang: Lang
-  /** Картка «є нова версія» в бічній панелі; null — показувати нічого. */
+  /** The "new version available" card in the sidebar; null means show nothing. */
   update: UpdateState | null
   runtime: {
     loading: string[]
@@ -135,70 +135,70 @@ export interface UiState {
     canGoBack: boolean
     canGoForward: boolean
     maximized: boolean
-    /** tabId → скільки унікальних адрес заблоковано на поточній сторінці вкладки */
+    /** tabId → how many unique addresses were blocked on the tab's current page */
     blocked: Record<string, number>
-    /** Блокування вимкнене для сайту активної вкладки */
+    /** Blocking is disabled for the active tab's site */
     adblockOff: boolean
-    /** Панелі розділення активної вкладки (порожньо — розділення немає). */
+    /** Split view panes of the active tab (empty means no split view). */
     panes: PaneRect[]
   }
 }
 
 /**
- * Самооновлення (GitHub Releases). Нічого не завантажується й не встановлюється без
- * «Оновити» від користувача.
- * - unsupported — Nook запущено з коду, а не встановлено;
- * - unconfigured — збірка без адреси випусків (publish в electron-builder.yml);
- * - idle — ще не перевіряли; latest — новішої версії немає.
+ * Self-update (GitHub Releases). Nothing is downloaded or installed without the user clicking
+ * "Update".
+ * - unsupported — Nook is running from source rather than installed;
+ * - unconfigured — a build without a releases address (publish in electron-builder.yml);
+ * - idle — not checked yet; latest — there is no newer version.
  */
 export type UpdateStatus = 'unsupported' | 'unconfigured' | 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'error'
 
 export interface UpdateState {
   status: UpdateStatus
-  /** Версія, що працює зараз. */
+  /** The version running now. */
   current: string
-  /** Знайдена новіша версія (або null). */
+  /** The newer version found (or null). */
   version: string | null
-  /** Відсотки завантаження (0–100). */
+  /** Download progress in percent (0–100). */
   percent: number
   error: string | null
-  /** Коли перевіряли востаннє (мс), null — ще ні. */
+  /** When it was last checked (ms); null means never. */
   checkedAt: number | null
 }
 
-/** Куди зберігати завантаження. */
+/** Where to save downloads. */
 export interface DownloadSettings {
-  /** true — щоразу питати (діалог «Зберегти як»). */
+  /** true means ask every time (the "Save as" dialog). */
   ask: boolean
-  /** Папка для збереження; null — системна «Завантаження». */
+  /** Folder to save to; null means the system "Downloads" folder. */
   dir: string | null
 }
 
 export type SettingsSection = 'general' | 'privacy' | 'downloads' | 'extensions'
 
-/** Встановлене розширення (для списку в налаштуваннях). */
+/** An installed extension (for the list in settings). */
 export interface ExtensionInfo {
   id: string
   name: string
   version: string
   description: string
-  /** Іконка як data: URL. */
+  /** Icon as a data: URL. */
   icon: string | null
 }
 
-/** Чи Nook — браузер за замовчуванням; 'unavailable' — запуск із коду (Nook не встановлений). */
+/** Whether Nook is the default browser; 'unavailable' means running from source (Nook is not installed). */
 export type DefaultBrowserStatus = 'yes' | 'no' | 'unavailable'
 
-/** Те, що головний процес надсилає вікну налаштувань. */
+/** What the main process sends to the settings window. */
 export interface SettingsState {
-  /** Розділ, на якому відкрити вікно; застосовується лише з новим openSeq. */
+  /** The section to open the window on; applied only with a new openSeq. */
   section: SettingsSection
   openSeq: number
   dns: DnsProvider
   downloads: DownloadSettings
-  /** Системна папка «Завантаження» (показуємо, коли своя не вибрана). */
+  /** The system "Downloads" folder (shown when no custom folder is chosen). */
   systemDownloadsDir: string
-  /** Вибраної папки немає на диску: Nook питатиме, куди зберегти. */
+  /** The chosen folder doesn't exist on disk: Nook will ask where to save. */
   downloadsDirMissing: boolean
   defaultBrowser: DefaultBrowserStatus
   extensions: ExtensionInfo[]
@@ -209,17 +209,17 @@ export interface SettingsState {
   systemLang: Lang
 }
 
-/** Завантаження файлу. Живе лише в пам'яті: історія завантажень на диск не пишеться. */
+/** A file download. Lives only in memory: download history is never written to disk. */
 export interface DownloadInfo {
   id: string
   filename: string
-  /** Байт отримано / усього (0 — сервер не повідомив розмір). */
+  /** Bytes received / total (0 means the server didn't report the size). */
   received: number
   total: number
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted'
 }
 
-/** Команди інтерфейсу до головного процесу. */
+/** Commands from the UI to the main process. */
 export type Command =
   | { type: 'ready' }
   | { type: 'navigate'; input: string }
@@ -229,7 +229,7 @@ export type Command =
   | { type: 'clearTabs' }
   | { type: 'moveTab'; tabId: string; pinned: boolean; index: number }
   | { type: 'tabMenu'; tabId: string }
-  /** Ctrl+клік: показати вкладку поруч з активною (розділення). */
+  /** Ctrl+click: show the tab next to the active one (split view). */
   | { type: 'splitTab'; tabId: string }
   | { type: 'resizeSplit'; splitId: string; sizes: number[] }
   | { type: 'back' }
@@ -244,17 +244,17 @@ export type Command =
   | { type: 'toggleSidebar' }
   | { type: 'peek'; on: boolean }
   | { type: 'window'; action: 'minimize' | 'maximize' | 'close' }
-  /** Пошук на сторінці: новий текст (dir не задано) або наступний/попередній збіг. */
+  /** Find in page: new text (dir not set) or the next/previous match. */
   | { type: 'find'; text: string; dir?: 1 | -1 }
   | { type: 'findClose' }
-  /** Палітра: вибрано вкладку, дію (id) або «відкрити» (id — введений текст). */
+  /** Palette: a tab, an action (id) or "open" (id is the entered text) was chosen. */
   | { type: 'paletteRun'; kind: 'tab' | 'action' | 'open'; id: string }
   | { type: 'paletteClose' }
   | { type: 'download'; id: string; action: 'open' | 'show' | 'cancel' }
   | { type: 'downloadsClear' }
-  /** Відкрити вікно налаштувань (з головного вікна чи палітри). */
+  /** Open the settings window (from the main window or the palette). */
   | { type: 'openSettings'; section?: SettingsSection }
-  // Команди вікна налаштувань:
+  // Settings window commands:
   | { type: 'settingsReady' }
   | { type: 'setDns'; provider: DnsProvider }
   | { type: 'setDownloadsAsk'; ask: boolean }
@@ -262,45 +262,45 @@ export type Command =
   | { type: 'resetDownloadsDir' }
   | { type: 'closeSettings' }
   | { type: 'removeExtension'; id: string }
-  /** Відкрити Chrome Web Store у вкладці. */
+  /** Open the Chrome Web Store in a tab. */
   | { type: 'openWebStore' }
-  /** Відкрити «Програми за замовчуванням» у Параметрах Windows. */
+  /** Open "Default apps" in Windows Settings. */
   | { type: 'makeDefaultBrowser' }
   | { type: 'setLanguage'; language: LangSetting }
-  /** Перевірити оновлення зараз (налаштування). */
+  /** Check for updates now (settings). */
   | { type: 'updateCheck' }
-  /** Завантажити знайдену версію й перезапуститися в неї (бічна панель, налаштування). */
+  /** Download the found version and restart into it (sidebar, settings). */
   | { type: 'updateInstall' }
-  /** Сховати картку оновлення до наступної версії (бічна панель). */
+  /** Hide the update card until the next version (sidebar). */
   | { type: 'updateDismiss' }
-  // Команди міні-вікна (стосуються лише того міні-вікна, з якого прийшли):
+  // Mini window commands (apply only to the mini window they came from):
   | { type: 'miniReady' }
   | { type: 'miniNavigate'; input: string }
   | { type: 'miniBack' }
   | { type: 'miniReload' }
   | { type: 'miniCopy' }
   | { type: 'miniToSpace' }
-  /** Меню «У який простір»; x, y — де його показати (під кнопкою). */
+  /** The "To which space" menu; x, y — where to show it (below the button). */
   | { type: 'miniSpaceMenu'; x: number; y: number }
   | { type: 'miniClose' }
 
 /**
- * Стан міні-вікна для його верхньої смуги. Міні-вікно — окреме маленьке вікно для
- * посилань ззовні: сайт у сесії простору, який був активним, коли вікно відкрилося.
+ * Mini window state for its top bar. A mini window is a separate small window for
+ * external links: the site runs in the session of the space that was active when the window opened.
  */
 export interface MiniState {
   url: string
   title: string
   loading: boolean
   canGoBack: boolean
-  /** Простір, чиї cookies бачить сайт і куди його перенесе «У простір». */
+  /** The space whose cookies the site sees, and where "To space" moves it. */
   workspace: { name: string; color: string }
-  /** Збільшується, коли треба поставити фокус в адресу (вікно відкрили порожнім). */
+  /** Incremented when focus should go to the address field (the window was opened empty). */
   focusSeq: number
   lang: Lang
 }
 
-/** Вкладка в палітрі команд (з усіх просторів). */
+/** A tab in the command palette (from all spaces). */
 export interface PaletteTab {
   id: string
   title: string
@@ -308,24 +308,24 @@ export interface PaletteTab {
   favicon: string | null
   wsName: string
   wsColor: string
-  /** Вкладка з активного простору (показуємо вище). */
+  /** A tab from the active space (shown higher up). */
   here: boolean
 }
 
-/** Дія в палітрі команд. */
+/** An action in the command palette. */
 export interface PaletteAction {
   id: string
   label: string
-  /** Сполучення клавіш, якщо є. */
+  /** Keyboard shortcut, if any. */
   hint?: string
-  /** Додаткові слова для пошуку. */
+  /** Extra words for search. */
   keywords?: string
 }
 
-/** Що показує верхній шар над сторінкою (overlay.html). */
+/** What the overlay above the page shows (overlay.html). */
 export type OverlayState =
-  | { mode: 'find'; query: string; active: number; total: number; /** виділити текст у полі */ select?: boolean }
-  | { mode: 'palette'; tabs: PaletteTab[]; actions: PaletteAction[]; /** номер відкриття: скидає поле */ seq: number }
+  | { mode: 'find'; query: string; active: number; total: number; /** select the text in the field */ select?: boolean }
+  | { mode: 'palette'; tabs: PaletteTab[]; actions: PaletteAction[]; /** open counter: resets the field */ seq: number }
   | { mode: null }
 
 /** What the overlay page receives: the state plus the interface language. */

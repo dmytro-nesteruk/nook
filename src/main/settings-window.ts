@@ -1,5 +1,5 @@
-// Вікно налаштувань. Окреме невелике вікно над головним (його дочірнє: згортається
-// й закривається разом із ним). Саме налаштування читає й змінює Browser; тут лише вікно.
+// Settings window. A separate small window above the main one (its child: it minimizes
+// and closes along with it). Browser reads and changes the settings themselves; this is just the window.
 import { join } from 'node:path'
 import { BrowserWindow } from 'electron'
 import type { WebContents } from 'electron'
@@ -11,14 +11,14 @@ const BG = '#1b1a20'
 export class SettingsWindow {
   private win: BrowserWindow | null = null
   private section: SettingsSection = 'general'
-  /** Номер відкриття: сторінка перемикає розділ лише тоді, коли він змінився. */
+  /** Open counter: the page switches section only when it has changed. */
   private openSeq = 0
 
-  /** state — поточні налаштування (розділ і лічильник відкриттів додає саме вікно). */
+  /** state: the current settings (the window itself adds the section and the open counter). */
   constructor(
     private readonly parent: () => BrowserWindow | null,
     private readonly state: () => Omit<SettingsState, 'section' | 'openSeq'>,
-    /** Вікно відкрилося або отримало фокус (оновити те, що могло змінитися поза Nook). */
+    /** The window opened or got focus (refresh whatever might have changed outside Nook). */
     private readonly onFocus: () => void = () => {},
   ) {}
 
@@ -30,7 +30,7 @@ export class SettingsWindow {
     return !!this.win && !this.win.isDestroyed() && wc === this.win.webContents
   }
 
-  /** Відкриває вікно (або переносить у нього фокус) на потрібному розділі. */
+  /** Opens the window (or moves focus to it) at the requested section. */
   open(section?: SettingsSection): void {
     if (section) this.section = section
     this.openSeq++
@@ -50,8 +50,8 @@ export class SettingsWindow {
       show: false,
       title: tr('settings.windowTitle'),
       backgroundColor: BG,
-      // Без системної рамки, як головне вікно: кнопку закриття малює сама сторінка.
-      // (Кнопки titleBarOverlay від Electron у дочірньому вікні закривали весь браузер.)
+      // No system frame, like the main window: the page draws the close button itself.
+      // (Electron's titleBarOverlay buttons in a child window closed the whole browser.)
       titleBarStyle: 'hidden',
       minimizable: false,
       maximizable: false,
@@ -70,7 +70,7 @@ export class SettingsWindow {
     wc.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.once('ready-to-show', () => win.show())
     win.on('focus', () => this.onFocus())
-    // Явно повертаємо фокус головному вікну: інакше Windows може віддати його іншій програмі.
+    // Explicitly return focus to the main window: otherwise Windows may give it to another app.
     win.on('close', () => parent?.focus())
     win.on('closed', () => {
       if (this.win === win) this.win = null
@@ -79,7 +79,7 @@ export class SettingsWindow {
     else void wc.loadFile(join(__dirname, '../renderer/settings.html'))
   }
 
-  /** Надсилає вікну поточні налаштування (якщо воно відкрите). */
+  /** Sends the current settings to the window (if it's open). */
   push(): void {
     if (!this.win || this.win.isDestroyed()) return
     this.win.webContents.send('settings', { ...this.state(), section: this.section, openSeq: this.openSeq } satisfies SettingsState)

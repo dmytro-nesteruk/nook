@@ -1,4 +1,4 @@
-// Блокування реклами і трекерів через двигун Ghostery (списки EasyList, EasyPrivacy, uBlock Origin).
+// Ad and tracker blocking via the Ghostery engine (EasyList, EasyPrivacy, uBlock Origin lists).
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain, net, webContents } from 'electron'
@@ -8,18 +8,18 @@ import { ElectronBlocker } from '@ghostery/adblocker-electron'
 const IPC_INJECT = '@ghostery/adblocker/inject-cosmetic-filters'
 const IPC_MUTATION = '@ghostery/adblocker/is-mutation-observer-enabled'
 
-/** Скільки вважаємо списки свіжими, перш ніж завантажити нові. */
+/** How long the lists are considered fresh before downloading new ones. */
 const MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
-/** Скільки при першому запуску (ще немає кешу) чекаємо на завантаження списків. */
+/** How long to wait for the lists on first launch (no cache yet). */
 const FIRST_RUN_TIMEOUT_MS = 10_000
 
 const cacheFile = (): string => join(app.getPath('userData'), 'adblock-engine.bin')
 
 let blocker: ElectronBlocker | null = null
-/** Усі сесії, яким потрібне блокування (зокрема ті, що з'явилися до готовності двигуна). */
+/** All sessions that need blocking (including those that appeared before the engine was ready). */
 const sessions = new Set<Session>()
 
-/** Завантажує свіжі списки, будує двигун і зберігає його в кеш. */
+/** Downloads fresh lists, builds the engine and saves it to the cache. */
 async function download(): Promise<ElectronBlocker | null> {
   try {
     const fresh = await ElectronBlocker.fromPrebuiltAdsAndTracking((url) => net.fetch(url))
@@ -39,7 +39,7 @@ async function isFresh(path: string): Promise<boolean> {
   }
 }
 
-// ---------- Винятки (сайти, де блокування вимкнене) ----------
+// ---------- Exceptions (sites where blocking is disabled) ----------
 
 let allowlist = new Set<string>()
 
@@ -47,7 +47,7 @@ export function setAllowlist(hosts: Iterable<string>): void {
   allowlist = new Set(hosts)
 }
 
-/** Запис у винятках, що покриває адресу (сам хост або батьківський домен), або null. */
+/** The exceptions entry covering the address (the host itself or a parent domain), or null. */
 export function allowlistEntry(url: string): string | null {
   let host: string
   try {
@@ -65,8 +65,8 @@ export function allowlistEntry(url: string): string | null {
 }
 
 /**
- * Адреса сторінки, якій належить запит. Беремо адресу вкладки, а не referrer:
- * так запити з iframe і запити без referrer теж прив'язуються до правильного сайту.
+ * The address of the page the request belongs to. We take the tab's address, not the referrer:
+ * this way requests from iframes and requests without a referrer are also tied to the right site.
  */
 function pageUrl(details: { url: string; resourceType?: string; webContentsId?: number }): string {
   if (details.resourceType === 'mainFrame') return details.url
@@ -74,27 +74,27 @@ function pageUrl(details: { url: string; resourceType?: string; webContentsId?: 
   return wc && !wc.isDestroyed() ? wc.getURL() : ''
 }
 
-// ---------- Лічильник ----------
+// ---------- Counter ----------
 
 let blockedListener: (webContentsId: number, url: string) => void = () => {}
 
-/** Викликається для кожного заблокованого (або підміненого заглушкою) запиту. */
+/** Called for every blocked (or stub-replaced) request. */
 export function onBlocked(listener: (webContentsId: number, url: string) => void): void {
   blockedListener = listener
 }
 
-// ---------- Етапи мережевого конвеєра (їх викликає privacy.ts) ----------
+// ---------- Network pipeline stages (called by privacy.ts) ----------
 //
-// Electron дозволяє лише один обробник onBeforeRequest/onHeadersReceived на сесію, тому
-// ними володіє privacy.ts, а звідси він викликає етапи блокування. Ghostery сам нічого
-// не реєструє: enableBlockingInSession() ми не викликаємо, бо він затер би наші обробники.
+// Electron allows only one onBeforeRequest/onHeadersReceived handler per session, so
+// privacy.ts owns them and calls the blocking stages from here. Ghostery itself registers
+// nothing: we don't call enableBlockingInSession(), since it would overwrite our handlers.
 
 type BeforeRequestDetails = Parameters<ElectronBlocker['onBeforeRequest']>[0]
 type BeforeRequestCallback = Parameters<ElectronBlocker['onBeforeRequest']>[1]
 type HeadersDetails = Parameters<ElectronBlocker['onHeadersReceived']>[0]
 type HeadersCallback = Parameters<ElectronBlocker['onHeadersReceived']>[1]
 
-/** Мережеві фільтри: блокує або підміняє заглушкою рекламу й трекери, рахує заблоковане. */
+/** Network filters: blocks ads and trackers or replaces them with a stub, counts what was blocked. */
 export function filterRequest(details: BeforeRequestDetails, callback: BeforeRequestCallback): void {
   const b = blocker
   if (!b || allowlistEntry(pageUrl(details))) return callback({})
@@ -106,16 +106,16 @@ export function filterRequest(details: BeforeRequestDetails, callback: BeforeReq
   })
 }
 
-/** Заголовки відповіді: Ghostery додає CSP-правила зі списків до сторінок і фреймів. */
+/** Response headers: Ghostery adds CSP rules from the lists to pages and frames. */
 export function filterHeaders(details: HeadersDetails, callback: HeadersCallback): void {
   const b = blocker
   if (!b || allowlistEntry(pageUrl(details))) return callback({})
   b.onHeadersReceived(details, callback)
 }
 
-// ---------- Косметичні фільтри (ховають рекламні блоки на сторінці) ----------
+// ---------- Cosmetic filters (hide ad blocks on the page) ----------
 
-/** Preload-скрипт Ghostery: просить у головного процесу CSS для сторінки і вставляє його. */
+/** Ghostery's preload script: asks the main process for the page's CSS and injects it. */
 const COSMETIC_PRELOAD = require.resolve('@ghostery/adblocker-electron-preload')
 const cosmeticSessions = new WeakSet<Session>()
 let ipcReady = false
@@ -125,7 +125,7 @@ function attach(ses: Session): void {
   if (!b || cosmeticSessions.has(ses)) return
   cosmeticSessions.add(ses)
   ses.registerPreloadScript({ type: 'frame', filePath: COSMETIC_PRELOAD })
-  // IPC-обробники спільні для всіх сесій, тож реєструємо їх один раз.
+  // IPC handlers are shared by all sessions, so we register them once.
   if (ipcReady) return
   ipcReady = true
   ipcMain.handle(IPC_INJECT, (event, url: string, msg) => {
@@ -141,8 +141,8 @@ function setBlocker(b: ElectronBlocker): void {
 }
 
 /**
- * Готує двигун до старту браузера. Якщо є кеш, бере його одразу (захист з першої секунди),
- * а застарілий кеш оновлює у фоні: нові списки запрацюють з наступного запуску.
+ * Prepares the engine for browser startup. If there is a cache, uses it right away (protection from the first second),
+ * and refreshes a stale cache in the background: the new lists take effect from the next launch.
  */
 export async function initAdblock(): Promise<void> {
   const path = cacheFile()
@@ -156,15 +156,15 @@ export async function initAdblock(): Promise<void> {
     return
   }
 
-  // Перший запуск: чекаємо на списки, але не довше за тайм-аут. Якщо не встигли,
-  // двигун підключиться до всіх сесій, щойно завантажиться.
+  // First launch: wait for the lists, but no longer than the timeout. If they don't make it,
+  // the engine attaches to all sessions as soon as it loads.
   const pending = download().then((b) => {
     if (b && !blocker) setBlocker(b)
   })
   await Promise.race([pending, new Promise((r) => setTimeout(r, FIRST_RUN_TIMEOUT_MS))])
 }
 
-/** Вмикає косметичні фільтри в сесії (зараз або щойно двигун буде готовий). */
+/** Enables cosmetic filters in a session (now, or as soon as the engine is ready). */
 export function enableAdblock(ses: Session): void {
   sessions.add(ses)
   attach(ses)

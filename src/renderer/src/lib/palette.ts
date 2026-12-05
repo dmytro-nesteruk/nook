@@ -1,4 +1,4 @@
-// Фільтрація палітри команд. Без Svelte: лише дані на вході, впорядкований список на виході.
+// Command palette filtering. No Svelte: just data in, an ordered list out.
 import type { PaletteAction, PaletteTab } from '../../../shared/types'
 import { isSearchUrl, toUrl } from '../../../shared/url'
 import { t } from './i18n.svelte'
@@ -9,10 +9,10 @@ export type PaletteItem =
   | { kind: 'action'; id: string; label: string; hint?: string }
 
 const MAX_ITEMS = 50
-/** Без запиту: скільки вкладок поточного простору показати перед діями. */
+/** With no query: how many tabs of the current space to show before the actions. */
 const IDLE_TABS = 6
 
-/** Відкриється як адреса (а не пошук)? Те саме правило, за яким потім відкриває головний процес. */
+/** Will it open as an address (rather than a search)? Same rule the main process then uses to open it. */
 const looksLikeUrl = (q: string): boolean => {
   const url = toUrl(q)
   return !!url && !isSearchUrl(url)
@@ -21,9 +21,9 @@ const looksLikeUrl = (q: string): boolean => {
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
 /**
- * Бали відповідності: кожне слово запиту має знайтися. Початок назви — 3, початок
- * слова в назві — 2, будь-де в назві — 1, лише в додатковому тексті — 0.5.
- * null — не підходить.
+ * Match score: every query word must be found. Start of the title: 3, start of
+ * a word in the title: 2, anywhere in the title: 1, only in the extra text: 0.5.
+ * null: no match.
  */
 function score(terms: string[], label: string, extra: string): number | null {
   const l = label.toLowerCase()
@@ -61,7 +61,7 @@ export function buildItems(query: string, tabs: PaletteTab[], actions: PaletteAc
   let order = 0
   for (const t of tabs) {
     const s = score(terms, t.title, `${t.url} ${t.wsName}`)
-    // Вкладки поточного простору трохи вище за такі самі з інших просторів.
+    // Tabs of the current space rank slightly higher than equal ones from other spaces.
     if (s !== null) scored.push({ item: tabItem(t), score: s + (t.here ? 0.25 : 0), order: order++ })
   }
   for (const a of actions) {
@@ -75,8 +75,8 @@ export function buildItems(query: string, tabs: PaletteTab[], actions: PaletteAc
     : { kind: 'open', id: q, label: t('palette.search', { q }), detail: t('palette.searchDetail') }
 
   const rest = scored.slice(0, MAX_ITEMS - 1).map((s) => s.item)
-  // Назва найкращого збігу починається з набраного («тимч» → «Тимчасовий простір»):
-  // найімовірніше, шукали саме його, тож він перший і під Enter, а «Шукати…» — другий.
+  // The best match title starts with the typed text ("temp" → "Temporary space"):
+  // most likely that is what was sought, so it goes first and under Enter, and "Search…" second.
   const best = rest[0]
   if (best && q.length >= 2 && best.label.toLowerCase().startsWith(q.toLowerCase())) {
     return [best, open, ...rest.slice(1)]

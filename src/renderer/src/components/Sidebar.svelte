@@ -19,7 +19,7 @@
   const activeTab = $derived(ws.tabs.find((t) => t.id === ws.activeTabId) ?? null)
 
   function onmouseleave(): void {
-    // Тимчасово показана панель ховається, щойно миша з неї пішла (якщо не йде введення).
+    // A temporarily shown sidebar hides as soon as the mouse leaves it (unless typing is in progress).
     if (s.sidebarHidden && s.peek && document.activeElement?.tagName !== 'INPUT') {
       cmd({ type: 'peek', on: false })
     }
@@ -30,8 +30,8 @@
   <TitleBar {s} />
   <AddressBar {s} tab={activeTab} />
   {#if s.extensionsPartition}
-    <!-- Кнопки розширень активного простору. Компонент створюємо заново для кожного простору:
-         при зміні partition він лишився б підписаним на старий. -->
+    <!-- Extension buttons of the active space. The component is recreated for each space:
+         on a partition change it would stay subscribed to the old one. -->
     {#key s.extensionsPartition}
       <div class="extensions">
         <browser-action-list partition={s.extensionsPartition} alignment="bottom right"></browser-action-list>

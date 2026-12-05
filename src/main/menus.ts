@@ -1,5 +1,5 @@
-// Меню програми. Саме меню приховане, але його гарячі клавіші працюють завжди,
-// навіть коли фокус на сторінці сайту.
+// Application menu. The menu itself is hidden, but its keyboard shortcuts always work,
+// even when focus is on a site's page.
 import { Menu } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import type { Browser } from './browser'

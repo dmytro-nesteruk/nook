@@ -1,4 +1,4 @@
-// Точка входу верхнього шару над сторінкою (див. main/overlay.ts).
+// Entry point of the overlay above the page (see main/overlay.ts).
 import { mount } from 'svelte'
 import Overlay from './Overlay.svelte'
 import './overlay.css'

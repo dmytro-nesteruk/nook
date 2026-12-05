@@ -1,4 +1,4 @@
-// Зберігання стану (простори, вкладки, вікно) у JSON-файлі в каталозі userData.
+// State storage (spaces, tabs, window) in a JSON file in the userData directory.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -9,7 +9,7 @@ const file = (): string => join(app.getPath('userData'), 'state.json')
 let timer: NodeJS.Timeout | undefined
 let pending: PersistedState | null = null
 
-/** Повертає сирі дані з диска або null. Перевіряє їх викликач. */
+/** Returns the raw data from disk, or null. The caller validates it. */
 export function load(): unknown {
   try {
     return JSON.parse(readFileSync(file(), 'utf8'))
@@ -23,7 +23,7 @@ function flush(): void {
   if (!pending) return
   const tmp = file() + '.tmp'
   try {
-    // Пишемо у тимчасовий файл і перейменовуємо, щоб збій не зіпсував стан.
+    // Write to a temporary file and rename it, so a crash doesn't corrupt the state.
     writeFileSync(tmp, JSON.stringify(pending))
     renameSync(tmp, file())
   } catch (err) {
@@ -32,7 +32,7 @@ function flush(): void {
   pending = null
 }
 
-/** Відкладене збереження: часті зміни (заголовки, URL) зливаються в один запис. */
+/** Debounced saving: frequent changes (titles, URLs) are merged into a single write. */
 export function save(state: PersistedState): void {
   pending = state
   clearTimeout(timer)

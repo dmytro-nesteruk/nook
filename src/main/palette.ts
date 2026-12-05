@@ -1,6 +1,6 @@
-// Палітра команд (Ctrl+K). Живе у верхньому шарі (overlay.ts), як і пошук на сторінці.
-// Шар займає всю сторінку: картка посередині, решта — напівпрозоре тло, клік по якому
-// закриває палітру. Фільтрує список сама сторінка шару; сюди повертається лише вибір.
+// Command palette (Ctrl+K). Lives in the overlay (overlay.ts), like find-in-page.
+// The overlay covers the whole page: a card in the middle, the rest a translucent backdrop; clicking it
+// closes the palette. The overlay page filters the list itself; only the selection comes back here.
 import type { Rectangle } from 'electron'
 import type { PaletteAction, PaletteTab } from '../shared/types'
 import type { Overlay } from './overlay'
@@ -9,7 +9,7 @@ export class Palette {
   private shown = false
   private seq = 0
 
-  /** restoreFocus — куди повернути фокус після закриття (сторінка або інтерфейс). */
+  /** restoreFocus: where to return focus after closing (the page or the UI). */
   constructor(
     private readonly overlay: Overlay,
     private readonly restoreFocus: () => void,

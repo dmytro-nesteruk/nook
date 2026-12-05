@@ -12,8 +12,8 @@
   const cmd = window.nook.cmd
   window.nook.on('settings', (next) => {
     setLang(next.lang)
-    // Розділ перемикаємо лише при новому відкритті (шестірня → «Завантаження»),
-    // а не при кожній зміні налаштувань.
+    // Switch the section only when opened anew (gear → "Downloads"),
+    // not on every settings change.
     if (next.openSeq !== lastOpen) {
       lastOpen = next.openSeq
       section = next.section
@@ -247,14 +247,14 @@
 </div>
 
 <!--
-  Кнопка ✕ — останньою в документі: Chromium обробляє зони -webkit-app-region в порядку
-  появи, тож пізніша no-drag вирізає дірку в смугах перетягування вище. Якби кнопка стояла
-  першою, смуги перетягування накрили б її, і клік мишею тягнув би вікно, а не закривав.
+  The ✕ button comes last in the document: Chromium processes -webkit-app-region zones in order
+  of appearance, so a later no-drag cuts a hole in the drag strips above. If the button came
+  first, the drag strips would cover it, and a mouse click would drag the window instead of closing it.
 -->
 <button class="close" title={t('settings.close')} onclick={close}><Icon name="close" size={16} /></button>
 
 <style>
-  /* Своя кнопка закриття у правому верхньому куті (поверх зони перетягування). */
+  /* Custom close button in the top-right corner (above the drag region). */
   .close {
     position: fixed;
     top: 0;
@@ -280,7 +280,7 @@
     height: 100%;
   }
 
-  /* Вікно без системної рамки: тягнути можна за верхню смугу. */
+  /* Frameless window: it can be dragged by the top strip. */
   .drag {
     height: 40px;
     flex: none;
@@ -349,7 +349,7 @@
     font-weight: 600;
   }
 
-  /* Другий заголовок у розділі. */
+  /* Secondary heading within a section. */
   h2.next {
     margin-top: 28px;
   }

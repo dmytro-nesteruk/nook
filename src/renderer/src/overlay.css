@@ -1,4 +1,4 @@
-/* Шар прозорий: видно лише картку, решта прямокутника показує сторінку під ним. */
+/* The overlay is transparent: only the card is visible, the rest of the rectangle shows the page beneath. */
 :root {
   color-scheme: dark;
   --fg: #eeebf3;

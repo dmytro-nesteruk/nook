@@ -1,6 +1,6 @@
-// Розділення (split view): 2–3 вкладки простору поруч. Розділення — частина простору
-// (ws.splits) і зберігається разом із ним; вкладки в ньому лишаються звичайними вкладками.
-// Активна вкладка простору — та панель, де фокус; якщо вона в розділенні, видно всі його панелі.
+// Split view: 2–3 tabs of a space side by side. A split view is part of the space
+// (ws.splits) and is saved along with it; tabs in it remain ordinary tabs.
+// The space's active tab is the pane with focus; if it's in a split view, all its panes are visible.
 import type { Rectangle } from 'electron'
 import { SPLIT_MIN_SHARE, type Split, type Workspace } from '../shared/types'
 
@@ -13,9 +13,9 @@ export function splitOf(ws: Workspace, tabId: string | null): Split | undefined 
 const equal = (n: number): number[] => Array.from({ length: n }, () => 1 / n)
 
 /**
- * Приводить розділення простору до ладу після будь-якої зміни вкладок: прибирає закриті,
- * перенесені й закріплені вкладки (закріплені в розділення не входять), розпускає
- * розділення з однією вкладкою, вирівнює частки ширини.
+ * Tidies up the space's split views after any change to tabs: removes closed,
+ * moved and pinned tabs (pinned tabs don't go into split views), dissolves
+ * split views with a single tab, normalizes the width fractions.
  */
 export function cleanSplits(ws: Workspace): void {
   const usable = new Set(ws.tabs.filter((t) => !t.pinned).map((t) => t.id))
@@ -36,8 +36,8 @@ export function cleanSplits(ws: Workspace): void {
 }
 
 /**
- * Додає вкладку до розділення з активною (або створює нове). Повертає false, якщо не можна:
- * закріплені вкладки, та сама вкладка, розділення вже має 3 вкладки.
+ * Adds a tab to the active tab's split view (or creates a new one). Returns false if not allowed:
+ * pinned tabs, the same tab, the split view already has 3 tabs.
  */
 export function splitWith(ws: Workspace, activeId: string, tabId: string, newId: () => string): boolean {
   if (activeId === tabId) return false
@@ -47,7 +47,7 @@ export function splitWith(ws: Workspace, activeId: string, tabId: string, newId:
   const target = splitOf(ws, activeId)
   if (target?.tabs.includes(tabId)) return true
   if (target && target.tabs.length >= SPLIT_MAX) return false
-  // Вкладка з іншого розділення переходить у це.
+  // A tab from another split view moves into this one.
   unsplitTab(ws, tabId)
   if (target) {
     target.tabs.push(tabId)
@@ -58,7 +58,7 @@ export function splitWith(ws: Workspace, activeId: string, tabId: string, newId:
   return true
 }
 
-/** Прибирає вкладку з її розділення (вкладка лишається у просторі). */
+/** Removes a tab from its split view (the tab stays in the space). */
 export function unsplitTab(ws: Workspace, tabId: string): void {
   const split = splitOf(ws, tabId)
   if (!split) return
@@ -68,8 +68,8 @@ export function unsplitTab(ws: Workspace, tabId: string): void {
 }
 
 /**
- * Нові частки ширини від інтерфейсу (перетягування роздільника). Перевіряємо: стільки ж,
- * скільки панелей, кожна не вужча за мінімум, сума — 1. Повертає false, якщо дані негодящі.
+ * New width fractions from the UI (dragging the divider). We check: as many
+ * as there are panes, none narrower than the minimum, summing to 1. Returns false if the data is invalid.
  */
 export function resizeSplit(split: Split, sizes: unknown): boolean {
   if (!Array.isArray(sizes) || sizes.length !== split.tabs.length) return false
@@ -81,7 +81,7 @@ export function resizeSplit(split: Split, sizes: unknown): boolean {
   return true
 }
 
-/** Прямокутники панелей: поруч зліва направо, між ними проміжок gap. */
+/** Pane rectangles: side by side from left to right, with a gap between them. */
 export function paneRects(bounds: Rectangle, split: Split, gap: number): Rectangle[] {
   const n = split.tabs.length
   const total = Math.max(0, bounds.width - gap * (n - 1))

@@ -6,8 +6,8 @@ export default defineConfig({
   main: {},
   preload: {
     build: {
-      // Preload працює в пісочниці й не може підвантажити модуль із node_modules під час роботи:
-      // код кнопок розширень вбудовуємо в сам preload.
+      // The preload runs in a sandbox and can't load a module from node_modules at runtime:
+      // the extension buttons code is bundled into the preload itself.
       externalizeDeps: { exclude: ['electron-chrome-extensions'] },
     },
   },
@@ -15,8 +15,8 @@ export default defineConfig({
     plugins: [svelte()],
     build: {
       rollupOptions: {
-        // Сторінки: інтерфейс вікна, верхній шар над сайтом (пошук, палітра), вікно налаштувань,
-        // смуга міні-вікна.
+        // Pages: the window UI, the overlay above the site (find, palette), the settings window,
+        // the mini window bar.
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),

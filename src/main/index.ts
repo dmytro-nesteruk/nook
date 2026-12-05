@@ -3,37 +3,37 @@ import { app, ipcMain } from 'electron'
 import { initAdblock } from './adblock'
 import { Browser } from './browser'
 
-// Не кажемо сайтам, що це Electron і як називається програма:
-// менше ознак для fingerprinting, і сайти не ламаються через незнайомий браузер.
+// Don't tell sites that this is Electron or what the app is called:
+// fewer signals for fingerprinting, and sites don't break over an unfamiliar browser.
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 app.userAgentFallback = app.userAgentFallback
   .replace(/\sElectron\/\S+/, '')
   .replace(new RegExp(`\\s${escapeRe(app.getName())}\\/\\S+`, 'i'), '')
 
-// Запуск із коду (pnpm dev/start) має свій профіль «Nook Dev»: встановлений Nook працює
-// з вашими даними в %APPDATA%\Nook, а розробка поруч їх не чіпає. Профіль має бути
-// вибраний до requestSingleInstanceLock: «одна копія» рахується окремо для кожного профілю.
-// Явний --user-data-dir (тести) має перевагу.
+// Running from source (pnpm dev/start) uses its own "Nook Dev" profile: the installed Nook works
+// with your data in %APPDATA%\Nook, and development alongside it doesn't touch it. The profile must be
+// chosen before requestSingleInstanceLock: "single instance" is counted separately for each profile.
+// An explicit --user-data-dir (tests) takes precedence.
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', join(app.getPath('appData'), 'Nook Dev'))
 }
 
-// Windows показує сповіщення лише від програми з AppUserModelID. Для встановленої програми
-// він має збігатися з appId інсталятора (electron-builder.yml): з ним створено ярлик у «Пуску».
-// Під час розробки Electron радить використовувати шлях до electron.exe.
+// Windows shows notifications only from an app with an AppUserModelID. For the installed app
+// it must match the installer's appId (electron-builder.yml): the Start menu shortcut was created with it.
+// During development Electron recommends using the path to electron.exe.
 if (process.platform === 'win32') {
   app.setAppUserModelId(app.isPackaged ? 'local.nook.browser' : process.execPath)
 }
 
 /**
- * Адреса з командного рядка: `nook https://…`. Так Windows передає посилання браузеру
- * за замовчуванням. Беремо лише http(s): file:, javascript: тощо ззовні не відкриваємо.
+ * Address from the command line: `nook https://…`. This is how Windows passes links to the default
+ * browser. Only http(s) is accepted: file:, javascript: etc. from outside are not opened.
  *
- * Windows запускає Nook як `Nook.exe --single-argument <адреса>` (див. build/installer.nsh):
- * усе після прапорця — одна адреса, тож посилання з пробілами чи «--щось» не стане
- * прапорцем програми. Chromium це розуміє сам, а в process.argv адреса все одно
- * розбита на шматки — склеюємо їх. У second-instance Electron передає її вже цілою,
- * але з нульовим символом у кінці.
+ * Windows launches Nook as `Nook.exe --single-argument <address>` (see build/installer.nsh):
+ * everything after the flag is one address, so a link with spaces or "--something" won't become
+ * an app flag. Chromium understands this itself, but in process.argv the address is still
+ * split into pieces — we join them back. In second-instance Electron passes it already whole,
+ * but with a null character at the end.
  */
 function urlFromArgs(argv: string[]): string | null {
   const i = argv.indexOf('--single-argument')
@@ -46,12 +46,12 @@ function urlFromArgs(argv: string[]): string | null {
 }
 
 if (!app.requestSingleInstanceLock()) {
-  // Nook уже працює: він отримає наші аргументи через 'second-instance'.
+  // Nook is already running: it will receive our arguments via 'second-instance'.
   app.quit()
 } else {
   let browser: Browser | null = null
 
-  // Посилання ззовні відкривається в міні-вікні; запуск без адреси просто показує Nook.
+  // An external link opens in a mini window; launching without an address just shows Nook.
   app.on('second-instance', (_e, argv) => {
     const url = urlFromArgs(argv)
     if (url) browser?.openMini(url)
@@ -60,7 +60,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit())
 
   void app.whenReady().then(async () => {
-    // Двигун блокування має бути готовий до першої сторінки.
+    // The blocking engine must be ready before the first page.
     await initAdblock()
     browser = new Browser()
     ipcMain.on('cmd', (e, msg: unknown) => browser?.handle(e.sender, msg))

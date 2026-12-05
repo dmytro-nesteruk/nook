@@ -1,7 +1,7 @@
-// Верхній шар над сторінкою сайту. Сайт — окремий WebContentsView, що лежить поверх
-// інтерфейсу Nook, тож інтерфейс не може нічого намалювати поверх сайту. Для цього є ще
-// один маленький прозорий view з нашою сторінкою overlay.html, який ставимо найвищим.
-// Зараз у ньому рядок пошуку; згодом — палітра команд.
+// Overlay above the site's page. The site is a separate WebContentsView lying on top of
+// the Nook UI, so the UI can't draw anything over the site. For that there is one more
+// small transparent view with our overlay.html page, which we put on top.
+// For now it holds the find bar; later, the command palette.
 import { join } from 'node:path'
 import { WebContentsView } from 'electron'
 import type { BaseWindow, Rectangle, WebContents } from 'electron'
@@ -24,9 +24,9 @@ export class Overlay {
         spellcheck: false,
       },
     })
-    // Прозорий фон: видно лише картку з тінню, решта прямокутника — сторінка під нею.
+    // Transparent background: only the card with its shadow is visible; the rest of the rectangle is the page underneath.
     this.view.setBackgroundColor('#00000000')
-    // Як у сторінки (RADIUS у browser.ts): затемнене тло палітри не виступає за кути.
+    // Same as the page (RADIUS in browser.ts): the palette's dimmed backdrop doesn't stick out past the corners.
     this.view.setBorderRadius(10)
     this.view.setVisible(false)
     win.contentView.addChildView(this.view)
@@ -50,7 +50,7 @@ export class Overlay {
     return wc === this.view.webContents
   }
 
-  /** Надсилає стан сторінці шару (якщо вона ще вантажиться — надішле після). */
+  /** Sends the state to the overlay page (if it's still loading, sends it afterwards). */
   send(state: OverlayState): void {
     this.last = state
     if (this.ready) this.view.webContents.send('overlay', { ...state, lang: currentLang() })
@@ -58,14 +58,14 @@ export class Overlay {
 
   show(bounds: Rectangle): void {
     this.view.setBounds(bounds)
-    // Повторне додавання переносить view нагору: вкладки, створені пізніше, лежать вище.
+    // Re-adding moves the view to the top: tabs created later lie above it.
     this.win.contentView.addChildView(this.view)
     this.view.setVisible(true)
     this.shown = true
     this.view.webContents.focus()
   }
 
-  /** Оновлює положення (вікно змінило розмір тощо). */
+  /** Updates the position (the window was resized, etc.). */
   place(bounds: Rectangle): void {
     if (this.shown) this.view.setBounds(bounds)
   }

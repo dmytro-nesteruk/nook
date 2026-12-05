@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Розділення в списку вкладок: один рядок, у ньому вкладки-панелі зліва направо.
-  // Клік по частині — фокус на цю панель; меню й середня кнопка — для конкретної вкладки.
+  // Split view in the tab list: one row containing the pane tabs from left to right.
+  // Clicking a part focuses that pane; the menu and middle click act on the specific tab.
   import type { Split, Tab } from '../../../shared/types'
   import { firstGrapheme, prettyUrl } from '../lib/format'
   import { app, cmd } from '../lib/state.svelte'
@@ -15,7 +15,7 @@
 
   const members = $derived(split.tabs.map((id) => tabs.find((t) => t.id === id)).filter((t): t is Tab => !!t))
   const active = $derived(!!activeTabId && split.tabs.includes(activeTabId))
-  /** Перетягуємо розділення як його першу вкладку: головний процес пересуває всю групу. */
+  /** Drag the split view as its first tab: the main process moves the whole group. */
   const dragId = $derived(members[0]?.id ?? '')
 
   function ondragstart(e: DragEvent): void {
@@ -119,7 +119,7 @@
     color: var(--fg);
   }
 
-  /* Панель, де зараз фокус. */
+  /* The currently focused pane. */
   .part.focused {
     background: rgba(255, 255, 255, 0.1);
     color: var(--fg);

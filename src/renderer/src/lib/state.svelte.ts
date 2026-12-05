@@ -1,15 +1,15 @@
-// Реактивний стан інтерфейсу. Джерело правди — головний процес; тут лише його копія
-// і кілька суто інтерфейсних прапорців.
+// Reactive UI state. The source of truth is the main process; here is only its copy
+// and a few purely UI flags.
 import type { AddressMode, Command, UiState } from '../../../shared/types'
 import { setLang } from './i18n.svelte'
 
 export const app = $state({
   s: null as UiState | null,
-  /** id вкладки, яку зараз перетягують */
+  /** id of the tab currently being dragged */
   dragging: null as string | null,
-  /** запит сфокусувати адресний рядок (Ctrl+T / Ctrl+L) */
+  /** request to focus the address bar (Ctrl+T / Ctrl+L) */
   focusRequest: null as AddressMode | null,
-  /** запит почати перейменування простору */
+  /** request to start renaming a space */
   renameRequest: null as string | null,
 })
 

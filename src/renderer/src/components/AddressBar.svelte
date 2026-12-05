@@ -13,15 +13,15 @@
   let focused = $state(false)
   let draft = $state('')
 
-  // Щит показуємо лише для звичайних сайтів і лише коли поле не редагується.
+  // Show the shield only for regular sites and only when the field is not being edited.
   const showShield = $derived(!focused && !!tab && /^https?:/i.test(tab.url))
   const blockedCount = $derived(tab ? (s.runtime.blocked[tab.id] ?? 0) : 0)
   const blockedLabel = $derived(blockedCount > 999 ? `${Math.floor(blockedCount / 1000)}k` : String(blockedCount))
 
-  // Коли поле не у фокусі, показуємо лише домен; у фокусі — повну адресу або введене.
+  // When the field is not focused, show only the domain; when focused, the full address or the typed text.
   const shown = $derived(focused ? draft : tab && tab.url !== 'about:blank' ? prettyUrl(tab.url) : '')
 
-  // Ctrl+T / Ctrl+L з головного процесу.
+  // Ctrl+T / Ctrl+L from the main process.
   $effect(() => {
     const request = app.focusRequest
     if (!request) return
@@ -36,7 +36,7 @@
 
   function onfocus(): void {
     focused = true
-    // Порожня вкладка (напр. «Нова вкладка поруч») — поле чисте, одразу пишемо адресу.
+    // Empty tab (e.g. "New tab beside"): the field is empty, type the address right away.
     if (mode === 'edit') draft = tab?.url === 'about:blank' ? '' : (tab?.url ?? '')
     void tick().then(() => input?.select())
   }

@@ -45,7 +45,7 @@
 </div>
 
 <style>
-  /* Шестірня ліворуч, простори по центру; права колонка порожня, щоб центр не зсувався. */
+  /* Gear on the left, spaces in the center; the right column is empty so the center doesn't shift. */
   .footer {
     display: grid;
     grid-template-columns: 26px 1fr 26px;
@@ -95,7 +95,7 @@
     box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
   }
 
-  /* Тимчасовий: пунктирне кільце замість суцільного кольору. */
+  /* Temporary: a dashed ring instead of a solid color. */
   .ws.temp {
     background: none;
     outline: 1.5px dashed var(--c);

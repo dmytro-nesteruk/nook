@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Картка «Доступна нова версія» над завантаженнями. Нічого не відбувається без «Оновити»:
-  // тоді Nook завантажує версію й перезапускається в неї (вкладки й простори зберігаються).
+  // The "New version available" card above downloads. Nothing happens without "Update":
+  // then Nook downloads the version and restarts into it (tabs and spaces are preserved).
   import { t } from '../lib/i18n.svelte'
   import type { UpdateState } from '../../../shared/types'
   import { cmd } from '../lib/state.svelte'

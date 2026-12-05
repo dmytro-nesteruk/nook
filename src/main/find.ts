@@ -1,18 +1,18 @@
-// Пошук на сторінці (Ctrl+F). Шукає сам Chromium: webContents.findInPage підсвічує збіги
-// і прокручує до активного, а результат (номер активного збігу і кількість) приходить
-// подією found-in-page — на великих сторінках кількома порціями.
+// Find in page (Ctrl+F). Chromium does the searching: webContents.findInPage highlights matches
+// and scrolls to the active one, and the result (active match number and count) arrives
+// via the found-in-page event — on large pages in several batches.
 //
-// Рядок пошуку живе у верхньому шарі (overlay.ts), по центру внизу сторінки, і закривається, щойно сторінка під ним
-// змінюється: інша вкладка, інший простір, перехід за посиланням.
+// The find bar lives in the overlay (overlay.ts), centered at the bottom of the page, and closes as soon as the page under it
+// changes: another tab, another space, following a link.
 import type { Rectangle, WebContents } from 'electron'
 import type { Overlay } from './overlay'
 
-/** Розмір шару: картка 360×44 плюс поля для тіні. */
+/** Overlay size: a 360×44 card plus margins for the shadow. */
 const WIDTH = 384
 const HEIGHT = 68
 
 export class Finder {
-  /** Сторінка, у якій зараз шукаємо (null — пошук закритий). */
+  /** The page currently being searched (null means find is closed). */
   private target: WebContents | null = null
   private query = ''
   private active = 0
@@ -29,18 +29,18 @@ export class Finder {
     return this.target
   }
 
-  /** Відкриває пошук для сторінки wc над прямокутником page (або повертає фокус у поле). */
+  /** Opens find for page wc above the rectangle page (or returns focus to the field). */
   start(wc: WebContents, page: Rectangle): void {
     if (this.target && this.target !== wc) this.close(false)
     this.wire(wc)
     this.target = wc
     this.overlay.show(barBounds(page))
-    // Як у Chrome: попередній запит лишається і виділений, щоб одразу надрукувати новий.
+    // Like Chrome: the previous query stays and is selected, so a new one can be typed right away.
     this.push(true)
     if (this.query) wc.findInPage(this.query, { findNext: true })
   }
 
-  /** Новий текст (dir не задано) або наступний/попередній збіг того самого тексту. */
+  /** New text (dir not set) or the next/previous match of the same text. */
   search(text: string, dir?: 1 | -1): void {
     const wc = this.target
     if (!wc) return
@@ -58,12 +58,12 @@ export class Finder {
     }
   }
 
-  /** Наступний збіг із клавіатури (F3, Ctrl+G), коли фокус на сторінці. */
+  /** Next match from the keyboard (F3, Ctrl+G) when focus is on the page. */
   step(dir: 1 | -1): void {
     if (this.target && this.query) this.search(this.query, dir)
   }
 
-  /** Закриває пошук; focusPage — повернути фокус сторінці (Esc), а не лишити де був. */
+  /** Closes find; focusPage — return focus to the page (Esc) instead of leaving it where it was. */
   close(focusPage = true): void {
     const wc = this.target
     if (!wc) return
@@ -71,12 +71,12 @@ export class Finder {
     this.active = this.total = 0
     this.overlay.hide()
     if (wc.isDestroyed()) return
-    // keepSelection: знайдений текст лишається виділеним, як у Chrome.
+    // keepSelection: the found text stays selected, like in Chrome.
     wc.stopFindInPage('keepSelection')
     if (focusPage) wc.focus()
   }
 
-  /** Сторінку посунули (розмір вікна, панель): шар їде слідом. */
+  /** The page moved (window size, sidebar): the overlay follows it. */
   place(page: Rectangle): void {
     if (this.target) this.overlay.place(barBounds(page))
   }
@@ -90,7 +90,7 @@ export class Finder {
       this.total = result.matches
       this.push()
     })
-    // Перехід на іншу сторінку: старі збіги вже нічого не значать.
+    // Navigation to another page: the old matches no longer mean anything.
     wc.on('did-start-navigation', (details) => {
       if (wc === this.target && details.isMainFrame && !details.isSameDocument) this.close(false)
     })
@@ -104,7 +104,7 @@ export class Finder {
   }
 }
 
-/** Картка по центру сторінки біля нижнього краю. */
+/** A card centered on the page near the bottom edge. */
 function barBounds(page: Rectangle): Rectangle {
   const width = Math.min(WIDTH, page.width)
   const height = Math.min(HEIGHT, page.height)

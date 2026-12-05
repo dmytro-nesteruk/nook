@@ -1,14 +1,14 @@
-// Розширення Chrome (з Chrome Web Store).
+// Chrome extensions (from the Chrome Web Store).
 //
-// Electron уміє завантажувати розширення, але не знає про вкладки, кнопки розширень і магазин.
-// Це додають дві бібліотеки:
-//   electron-chrome-extensions — chrome.tabs, chrome.windows, кнопки й спливні вікна розширень;
-//   electron-chrome-web-store  — кнопка «Додати в Chrome» у магазині та оновлення розширень.
+// Electron can load extensions, but knows nothing about tabs, extension buttons or the store.
+// Two libraries add that:
+//   electron-chrome-extensions — chrome.tabs, chrome.windows, extension buttons and popups;
+//   electron-chrome-web-store  — the "Add to Chrome" button in the store, and extension updates.
 //
-// Розширення працює лише в тій сесії, куди його завантажили, а в Nook кожен простір — окрема
-// сесія. Тож файли розширення на диску одні (userData/Extensions), а завантажуємо їх у кожен
-// постійний простір, і кожен простір має власну копію даних розширення (входи, налаштування).
-// У тимчасовий простір розширення не потрапляють: Electron не підтримує їх у сесіях без диска.
+// An extension works only in the session it was loaded into, and in Nook each space is a separate
+// session. So there is one set of extension files on disk (userData/Extensions), but we load them into every
+// persistent space, and each space has its own copy of the extension's data (logins, settings).
+// Extensions don't go into temporary spaces: Electron doesn't support them in sessions without a disk.
 import { join } from 'node:path'
 import { app, nativeImage, session } from 'electron'
 import type { BaseWindow, ContextMenuParams, MenuItem, Session, WebContents } from 'electron'
@@ -18,42 +18,42 @@ import { installChromeWebStore, installExtension, uninstallExtension } from 'ele
 
 export interface InstallRequest {
   name: string
-  /** Розширення просить доступ до всіх сайтів (читати й змінювати їхні сторінки). */
+  /** The extension requests access to all sites (to read and change their pages). */
   allSites: boolean
 }
 
-/** Що розширенням потрібно від браузера. */
+/** What extensions need from the browser. */
 export interface ExtensionsHost {
-  /** chrome.tabs.create / chrome.windows.create: нова вкладка в просторі цієї сесії. */
+  /** chrome.tabs.create / chrome.windows.create: a new tab in this session's space. */
   createTab(ses: Session, url: string | undefined, active: boolean): [WebContents, BaseWindow] | null
   selectTab(tab: WebContents): void
   removeTab(tab: WebContents): void
-  /** Запитати користувача перед встановленням із магазину. */
+  /** Ask the user before installing from the store. */
   confirmInstall(request: InstallRequest): Promise<boolean>
-  /** Набір розширень змінився (оновити кнопки в інтерфейсі). */
+  /** The set of extensions changed (update the buttons in the UI). */
   changed(): void
 }
 
 export class Extensions {
-  /** Сесія → готовність (розширення з диска завантажені). */
+  /** Session → readiness (extensions from disk are loaded). */
   private readonly sessions = new Map<Session, Promise<void>>()
-  /** Сесії, в яких розширення вже завантажені: лише туди поширюємо щойно встановлені. */
+  /** Sessions where extensions are already loaded: newly installed ones are propagated only there. */
   private readonly loaded = new Set<Session>()
   private updaterStarted = false
-  /** Сесія → вкладка, яку Nook зараз показує активною (див. addTab). */
+  /** Session → the tab Nook currently shows as active (see addTab). */
   private readonly active = new Map<Session, WebContents>()
-  /** Поки Nook сам додає чи вибирає вкладку, «вибір» від бібліотеки не передаємо назад. */
+  /** While Nook itself adds or selects a tab, the library's "selection" is not passed back. */
   private quiet = false
   private readonly path = join(app.getPath('userData'), 'Extensions')
 
   constructor(private readonly host: ExtensionsHost) {
-    // Іконки кнопок розширень інтерфейс бере за адресами crx:// у своїй (типовій) сесії.
+    // The UI fetches extension button icons via crx:// addresses in its own (default) session.
     ElectronChromeExtensions.handleCRXProtocol(session.defaultSession)
   }
 
   /**
-   * Вмикає розширення в сесії простору й завантажує встановлені. Чекати варто до першої
-   * сторінки: інакше на ній не буде скриптів розширень (наприклад, автозаповнення паролів).
+   * Enables extensions in the space's session and loads the installed ones. Worth awaiting before the first
+   * page: otherwise it won't have extension scripts (for example, password autofill).
    */
   attach(ses: Session): Promise<void> {
     const existing = this.sessions.get(ses)
@@ -67,22 +67,22 @@ export class Extensions {
         if (!created) throw new Error('Nook: failed to open a tab')
         return created
       },
-      // Вікна розширень (наприклад, «відкріпити» Bitwarden) поки відкриваємо вкладкою.
+      // Extension windows (for example, Bitwarden's "pop out") are opened as a tab for now.
       async createWindow(details) {
         const url = Array.isArray(details.url) ? details.url[0] : details.url
         const created = host.createTab(ses, url, true)
         if (!created) throw new Error('Nook: failed to open a window')
         return created[1]
       },
-      // Сюди приходить і chrome.tabs.update({ active: true }) від розширення (це передаємо),
-      // і власні рішення бібліотеки, коли Nook додає чи вибирає вкладку (їх глушимо).
+      // This receives both chrome.tabs.update({ active: true }) from an extension (passed on)
+      // and the library's own decisions when Nook adds or selects a tab (suppressed).
       selectTab: (tab) => {
         if (!this.quiet) host.selectTab(tab)
       },
       removeTab: (tab) => host.removeTab(tab),
     })
 
-    // Встановили в одному просторі — завантажуємо і в інші.
+    // Installed in one space — load it into the others too.
     ses.extensions.on('extension-loaded', (_e, ext) => {
       this.spread(ext.id, ses)
       host.changed()
@@ -92,7 +92,7 @@ export class Extensions {
     const ready = installChromeWebStore({
       session: ses,
       extensionsPath: this.path,
-      // Оновлення (перевірка щокілька годин) — одне на всю програму: файли на диску спільні.
+      // Updates (checked every few hours) — one for the whole app: the files on disk are shared.
       autoUpdate: !this.updaterStarted,
       beforeInstall: async (details) => ({
         action: (await host.confirmInstall({
@@ -113,10 +113,10 @@ export class Extensions {
     return ready
   }
 
-  /** Повідомляє розширенням про нову вкладку (для chrome.tabs). */
+  /** Tells extensions about a new tab (for chrome.tabs). */
   /**
-   * Бібліотека вважає кожну додану вкладку активною. Фонова вкладка не має ставати активною
-   * ні в Nook, ні для розширень: після додавання повертаємо їм справжню активну.
+   * The library treats every added tab as active. A background tab must not become active
+   * either in Nook or for extensions: after adding, we give them back the real active one.
    */
   addTab(tab: WebContents, window: BaseWindow): void {
     const ext = ElectronChromeExtensions.fromSession(tab.session)
@@ -147,7 +147,7 @@ export class Extensions {
     if (!tab.isDestroyed()) ElectronChromeExtensions.fromSession(tab.session)?.removeTab(tab)
   }
 
-  /** Список для налаштувань: назва, версія, опис, іконка. */
+  /** List for settings: name, version, description, icon. */
   info(): ExtensionInfo[] {
     return this.list().map((ext) => {
       const description = String(ext.manifest.description ?? '')
@@ -155,21 +155,21 @@ export class Extensions {
         id: ext.id,
         name: ext.name,
         version: ext.version,
-        // Неперекладений ключ (__MSG_…__) не показуємо.
+        // An untranslated key (__MSG_…__) is not shown.
         description: description.startsWith('__MSG_') ? '' : description.slice(0, 200),
         icon: this.icon(ext),
       }
     })
   }
 
-  /** Пункти контекстного меню, які додали розширення (chrome.contextMenus). */
+  /** Context menu items added by extensions (chrome.contextMenus). */
   menuItems(tab: WebContents, params: ContextMenuParams): MenuItem[] {
     return ElectronChromeExtensions.fromSession(tab.session)?.getContextMenuItems(tab, params) ?? []
   }
 
   private readonly icons = new Map<string, string | null>()
 
-  /** Іконка розширення з manifest.icons (найменша не менша за 32 px), як data: URL. */
+  /** Extension icon from manifest.icons (the smallest one not under 32 px), as a data: URL. */
   private icon(ext: Electron.Extension): string | null {
     const key = `${ext.id}@${ext.version}`
     const cached = this.icons.get(key)
@@ -186,13 +186,13 @@ export class Extensions {
     return url
   }
 
-  /** Встановлені розширення (однакові в усіх просторах). */
+  /** Installed extensions (the same in all spaces). */
   list(): Electron.Extension[] {
     const first = [...this.loaded][0]
     return first ? first.extensions.getAllExtensions() : []
   }
 
-  /** Видаляє розширення з усіх просторів і з диска. */
+  /** Removes the extension from all spaces and from disk. */
   async uninstall(id: string): Promise<void> {
     for (const ses of this.sessions.keys()) {
       if (ses.extensions.getExtension(id)) ses.extensions.removeExtension(id)
@@ -204,7 +204,7 @@ export class Extensions {
   private spread(id: string, from: Session): void {
     for (const ses of this.loaded) {
       if (ses === from || ses.extensions.getExtension(id)) continue
-      // Файли вже на диску: installExtension лише завантажить їх у цю сесію.
+      // The files are already on disk: installExtension will just load them into this session.
       void installExtension(id, { session: ses, extensionsPath: this.path }).catch((err) =>
         console.warn(`Extension ${id}: failed to load into a space`, err),
       )
@@ -212,7 +212,7 @@ export class Extensions {
   }
 }
 
-/** Чи просить розширення доступ до всіх сайтів (<all_urls>, *://*\/* тощо). */
+/** Whether the extension requests access to all sites (<all_urls>, *://*\/* etc.). */
 function requestsAllSites(manifest: chrome.runtime.Manifest): boolean {
   const m = manifest as { host_permissions?: string[]; permissions?: string[]; content_scripts?: { matches?: string[] }[] }
   const patterns = [

@@ -1,12 +1,12 @@
-// Адреси у вкладках. Перетворення введеного тексту на URL — у shared/url.ts.
+// Addresses in tabs. Turning typed text into a URL lives in shared/url.ts.
 export { searchUrl, toUrl } from '../shared/url'
 
-/** Адреси, які можна відкривати у вкладці. */
+/** Addresses that can be opened in a tab. */
 export function isWebUrl(url: string): boolean {
   return /^(https?|blob):/i.test(url) || url === 'about:blank'
 }
 
-/** Адреси, які можна відкривати у вкладці: веб і сторінки розширень (налаштування тощо). */
+/** Addresses that can be opened in a tab: web and extension pages (settings, etc.). */
 export function isTabUrl(url: string): boolean {
   return isWebUrl(url) || /^chrome-extension:\/\/[a-p]{32}\//.test(url)
 }

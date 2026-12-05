@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from 'svelte/elements'
 import type { AddressMode, Command, MiniState, OverlayMessage, SettingsState, UiState } from '../../shared/types'
 
-// Кнопки розширень (веб-компонент з electron-chrome-extensions, вставляє preload).
+// Extension buttons (web component from electron-chrome-extensions, inserted by preload).
 declare module 'svelte/elements' {
   interface SvelteHTMLElements {
     'browser-action-list': HTMLAttributes<HTMLElement> & { partition?: string; alignment?: string; tab?: string }
