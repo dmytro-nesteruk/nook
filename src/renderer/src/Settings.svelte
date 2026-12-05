@@ -70,196 +70,199 @@
   </nav>
 
   <main>
+    <!-- The drag strip is above the scrolling content: then the scrollbar starts below the ✕ button. -->
     <div class="drag"></div>
-    {#if s}
-      {#if section === 'general'}
-        <h2>{t('settings.language')}</h2>
-        <div class="options">
-          {#each LANG_CHOICES as choice (choice)}
-            <label class="option" class:checked={s.language === choice}>
-              <input
-                type="radio"
-                name="language"
-                checked={s.language === choice}
-                onchange={() => cmd({ type: 'setLanguage', language: choice })}
-              />
-              <span class="title">
-                {choice === 'system'
-                  ? t('settings.languageSystem', { name: LANG_NAMES[s.systemLang] })
-                  : LANG_NAMES[choice]}
-              </span>
-            </label>
-          {/each}
-        </div>
+    <div class="content">
+      {#if s}
+        {#if section === 'general'}
+          <h2>{t('settings.language')}</h2>
+          <div class="options">
+            {#each LANG_CHOICES as choice (choice)}
+              <label class="option" class:checked={s.language === choice}>
+                <input
+                  type="radio"
+                  name="language"
+                  checked={s.language === choice}
+                  onchange={() => cmd({ type: 'setLanguage', language: choice })}
+                />
+                <span class="title">
+                  {choice === 'system'
+                    ? t('settings.languageSystem', { name: LANG_NAMES[s.systemLang] })
+                    : LANG_NAMES[choice]}
+                </span>
+              </label>
+            {/each}
+          </div>
 
-        <h2 class="next">{t('default.title')}</h2>
-        <p class="lead">{t('default.lead')}</p>
-        <div class="options">
-          {#if s.defaultBrowser === 'yes'}
-            <div class="option checked">
-              <span class="ok"><Icon name="check" size={16} /></span>
-              <span>
-                <span class="title">{t('default.yes')}</span>
-                <span class="hint">{t(isMac ? 'default.yesHint.mac' : 'default.yesHint')}</span>
-              </span>
-            </div>
-          {:else if s.defaultBrowser === 'no'}
+          <h2 class="next">{t('default.title')}</h2>
+          <p class="lead">{t('default.lead')}</p>
+          <div class="options">
+            {#if s.defaultBrowser === 'yes'}
+              <div class="option checked">
+                <span class="ok"><Icon name="check" size={16} /></span>
+                <span>
+                  <span class="title">{t('default.yes')}</span>
+                  <span class="hint">{t(isMac ? 'default.yesHint.mac' : 'default.yesHint')}</span>
+                </span>
+              </div>
+            {:else if s.defaultBrowser === 'no'}
+              <div class="option">
+                <span class="grow">
+                  <span class="title">{t('default.no')}</span>
+                  <span class="hint">{t(isMac ? 'default.noHint.mac' : 'default.noHint')}</span>
+                  <span class="buttons">
+                    <button onclick={() => cmd({ type: 'makeDefaultBrowser' })}>{t('default.make')}</button>
+                  </span>
+                </span>
+              </div>
+            {:else}
+              <div class="option">
+                <span>
+                  <span class="title">{t('default.unavailable')}</span>
+                  <span class="hint">{t(isMac ? 'default.unavailableHint.mac' : 'default.unavailableHint')}</span>
+                </span>
+              </div>
+            {/if}
+          </div>
+
+          <h2 class="next">{t('update.title')}</h2>
+          <p class="lead">{t('update.lead')}</p>
+          <div class="options">
             <div class="option">
               <span class="grow">
-                <span class="title">{t('default.no')}</span>
-                <span class="hint">{t(isMac ? 'default.noHint.mac' : 'default.noHint')}</span>
-                <span class="buttons">
-                  <button onclick={() => cmd({ type: 'makeDefaultBrowser' })}>{t('default.make')}</button>
+                <span class="title">Nook {s.update.current}</span>
+                <span class="hint">
+                  {#if s.update.status === 'unsupported'}
+                    {t('update.unsupported')}
+                  {:else if s.update.status === 'unconfigured'}
+                    {t('update.unconfigured')}
+                  {:else if s.update.status === 'checking'}
+                    {t('update.checking')}
+                  {:else if s.update.status === 'latest'}
+                    {s.update.checkedAt
+                      ? t('update.latestAt', { time: checkedAt(s.update.checkedAt) })
+                      : t('update.latest')}
+                  {:else if s.update.status === 'available'}
+                    {t('update.available', { version: s.update.version ?? '' })}
+                  {:else if s.update.status === 'downloading'}
+                    {t('update.downloading', { version: s.update.version ?? '', percent: s.update.percent })}
+                  {:else if s.update.status === 'ready'}
+                    {t('update.restarting', { version: s.update.version ?? '' })}
+                  {:else if s.update.status === 'error'}
+                    {t('update.error', { error: s.update.error ?? '' })}
+                  {:else}
+                    {t('update.never')}
+                  {/if}
                 </span>
-              </span>
-            </div>
-          {:else}
-            <div class="option">
-              <span>
-                <span class="title">{t('default.unavailable')}</span>
-                <span class="hint">{t(isMac ? 'default.unavailableHint.mac' : 'default.unavailableHint')}</span>
-              </span>
-            </div>
-          {/if}
-        </div>
-
-        <h2 class="next">{t('update.title')}</h2>
-        <p class="lead">{t('update.lead')}</p>
-        <div class="options">
-          <div class="option">
-            <span class="grow">
-              <span class="title">Nook {s.update.current}</span>
-              <span class="hint">
-                {#if s.update.status === 'unsupported'}
-                  {t('update.unsupported')}
-                {:else if s.update.status === 'unconfigured'}
-                  {t('update.unconfigured')}
-                {:else if s.update.status === 'checking'}
-                  {t('update.checking')}
-                {:else if s.update.status === 'latest'}
-                  {s.update.checkedAt
-                    ? t('update.latestAt', { time: checkedAt(s.update.checkedAt) })
-                    : t('update.latest')}
-                {:else if s.update.status === 'available'}
-                  {t('update.available', { version: s.update.version ?? '' })}
-                {:else if s.update.status === 'downloading'}
-                  {t('update.downloading', { version: s.update.version ?? '', percent: s.update.percent })}
-                {:else if s.update.status === 'ready'}
-                  {t('update.restarting', { version: s.update.version ?? '' })}
-                {:else if s.update.status === 'error'}
-                  {t('update.error', { error: s.update.error ?? '' })}
-                {:else}
-                  {t('update.never')}
+                {#if s.update.status !== 'unsupported' && s.update.status !== 'unconfigured'}
+                  <span class="buttons">
+                    {#if s.update.status === 'available' || (s.update.status === 'error' && s.update.version)}
+                      <button onclick={() => cmd({ type: 'updateInstall' })}
+                        >{t('update.installTo', { version: s.update.version ?? '' })}</button
+                      >
+                    {/if}
+                    <button
+                      disabled={s.update.status === 'checking' ||
+                        s.update.status === 'downloading' ||
+                        s.update.status === 'ready'}
+                      onclick={() => cmd({ type: 'updateCheck' })}>{t('update.checkNow')}</button
+                    >
+                  </span>
                 {/if}
               </span>
-              {#if s.update.status !== 'unsupported' && s.update.status !== 'unconfigured'}
-                <span class="buttons">
-                  {#if s.update.status === 'available' || (s.update.status === 'error' && s.update.version)}
-                    <button onclick={() => cmd({ type: 'updateInstall' })}
-                      >{t('update.installTo', { version: s.update.version ?? '' })}</button
-                    >
-                  {/if}
-                  <button
-                    disabled={s.update.status === 'checking' ||
-                      s.update.status === 'downloading' ||
-                      s.update.status === 'ready'}
-                    onclick={() => cmd({ type: 'updateCheck' })}>{t('update.checkNow')}</button
+            </div>
+          </div>
+        {:else if section === 'extensions'}
+          <h2>{t('settings.section.extensions')}</h2>
+          <p class="lead">{t('extSettings.lead')}</p>
+          <div class="options">
+            {#each s.extensions as ext (ext.id)}
+              <div class="option ext">
+                {#if ext.icon}<img src={ext.icon} alt="" width="32" height="32" />{:else}<span class="noicon"
+                    ><Icon name="puzzle" size={18} /></span
+                  >{/if}
+                <span class="grow">
+                  <span class="title">{ext.name} <span class="version">{ext.version}</span></span>
+                  {#if ext.description}<span class="hint">{ext.description}</span>{/if}
+                </span>
+                <span class="buttons top">
+                  <button class="link" onclick={() => cmd({ type: 'removeExtension', id: ext.id })}
+                    >{t('extSettings.remove')}</button
                   >
                 </span>
-              {/if}
-            </span>
+              </div>
+            {:else}
+              <div class="option"><span class="hint">{t('extSettings.none')}</span></div>
+            {/each}
           </div>
-        </div>
-      {:else if section === 'extensions'}
-        <h2>{t('settings.section.extensions')}</h2>
-        <p class="lead">{t('extSettings.lead')}</p>
-        <div class="options">
-          {#each s.extensions as ext (ext.id)}
-            <div class="option ext">
-              {#if ext.icon}<img src={ext.icon} alt="" width="32" height="32" />{:else}<span class="noicon"
-                  ><Icon name="puzzle" size={18} /></span
-                >{/if}
-              <span class="grow">
-                <span class="title">{ext.name} <span class="version">{ext.version}</span></span>
-                {#if ext.description}<span class="hint">{ext.description}</span>{/if}
-              </span>
-              <span class="buttons top">
-                <button class="link" onclick={() => cmd({ type: 'removeExtension', id: ext.id })}
-                  >{t('extSettings.remove')}</button
-                >
-              </span>
-            </div>
-          {:else}
-            <div class="option"><span class="hint">{t('extSettings.none')}</span></div>
-          {/each}
-        </div>
-        <div class="buttons">
-          <button onclick={() => cmd({ type: 'openWebStore' })}>{t('extSettings.openStore')}</button>
-        </div>
-      {:else if section === 'privacy'}
-        <h2>{t('dns.title')}</h2>
-        <p class="lead">{t('dns.lead')}</p>
-        <div class="options">
-          {#each DNS_PROVIDERS as provider (provider)}
-            <label class="option" class:checked={s.dns === provider}>
+          <div class="buttons">
+            <button onclick={() => cmd({ type: 'openWebStore' })}>{t('extSettings.openStore')}</button>
+          </div>
+        {:else if section === 'privacy'}
+          <h2>{t('dns.title')}</h2>
+          <p class="lead">{t('dns.lead')}</p>
+          <div class="options">
+            {#each DNS_PROVIDERS as provider (provider)}
+              <label class="option" class:checked={s.dns === provider}>
+                <input
+                  type="radio"
+                  name="dns"
+                  checked={s.dns === provider}
+                  onchange={() => cmd({ type: 'setDns', provider })}
+                />
+                <span>
+                  <span class="title">{provider === 'system' ? t('dns.system') : DNS_NAMES[provider]}</span>
+                  <span class="hint">{t(dnsInfo(provider))}</span>
+                </span>
+              </label>
+            {/each}
+          </div>
+        {:else}
+          <h2>{t('dlSettings.title')}</h2>
+          <div class="options">
+            <label class="option" class:checked={!s.downloads.ask}>
               <input
                 type="radio"
-                name="dns"
-                checked={s.dns === provider}
-                onchange={() => cmd({ type: 'setDns', provider })}
+                name="dl"
+                checked={!s.downloads.ask}
+                onchange={() => cmd({ type: 'setDownloadsAsk', ask: false })}
               />
-              <span>
-                <span class="title">{provider === 'system' ? t('dns.system') : DNS_NAMES[provider]}</span>
-                <span class="hint">{t(dnsInfo(provider))}</span>
+              <span class="grow">
+                <span class="title">{t('dlSettings.folder')}</span>
+                <span class="hint">{t('dlSettings.folderHint')}</span>
+                <span class="folder">
+                  <Icon name="folder" size={14} />
+                  <span class="path" title={folder}>{folder}</span>
+                </span>
+                {#if s.downloadsDirMissing}
+                  <span class="warn">{t('dlSettings.missing')}</span>
+                {/if}
+                <span class="buttons">
+                  <button onclick={() => cmd({ type: 'chooseDownloadsDir' })}>{t('dlSettings.choose')}</button>
+                  {#if s.downloads.dir}
+                    <button class="link" onclick={() => cmd({ type: 'resetDownloadsDir' })}>
+                      {t('dlSettings.reset')}
+                    </button>
+                  {/if}
+                </span>
               </span>
             </label>
-          {/each}
-        </div>
-      {:else}
-        <h2>{t('dlSettings.title')}</h2>
-        <div class="options">
-          <label class="option" class:checked={!s.downloads.ask}>
-            <input
-              type="radio"
-              name="dl"
-              checked={!s.downloads.ask}
-              onchange={() => cmd({ type: 'setDownloadsAsk', ask: false })}
-            />
-            <span class="grow">
-              <span class="title">{t('dlSettings.folder')}</span>
-              <span class="hint">{t('dlSettings.folderHint')}</span>
-              <span class="folder">
-                <Icon name="folder" size={14} />
-                <span class="path" title={folder}>{folder}</span>
+            <label class="option" class:checked={s.downloads.ask}>
+              <input
+                type="radio"
+                name="dl"
+                checked={s.downloads.ask}
+                onchange={() => cmd({ type: 'setDownloadsAsk', ask: true })}
+              />
+              <span>
+                <span class="title">{t('dlSettings.ask')}</span>
+                <span class="hint">{t('dlSettings.askHint')}</span>
               </span>
-              {#if s.downloadsDirMissing}
-                <span class="warn">{t('dlSettings.missing')}</span>
-              {/if}
-              <span class="buttons">
-                <button onclick={() => cmd({ type: 'chooseDownloadsDir' })}>{t('dlSettings.choose')}</button>
-                {#if s.downloads.dir}
-                  <button class="link" onclick={() => cmd({ type: 'resetDownloadsDir' })}>
-                    {t('dlSettings.reset')}
-                  </button>
-                {/if}
-              </span>
-            </span>
-          </label>
-          <label class="option" class:checked={s.downloads.ask}>
-            <input
-              type="radio"
-              name="dl"
-              checked={s.downloads.ask}
-              onchange={() => cmd({ type: 'setDownloadsAsk', ask: true })}
-            />
-            <span>
-              <span class="title">{t('dlSettings.ask')}</span>
-              <span class="hint">{t('dlSettings.askHint')}</span>
-            </span>
-          </label>
-        </div>
+            </label>
+          </div>
+        {/if}
       {/if}
-    {/if}
+    </div>
   </main>
 </div>
 
@@ -352,14 +355,15 @@
   main {
     flex: 1;
     min-width: 0;
-    overflow-y: auto;
-    padding: 0 32px 32px;
+    display: flex;
+    flex-direction: column;
   }
 
-  main .drag {
-    margin: 0 -32px;
-    position: sticky;
-    top: 0;
+  .content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 32px 32px;
   }
 
   h2 {
