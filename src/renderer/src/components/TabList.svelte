@@ -18,14 +18,10 @@
   type Row = { key: string; ids: string[]; tab?: Tab; split?: Split }
   const rows = $derived.by(() => {
     const out: Row[] = []
-    const shown = new Set<string>()
     for (const tab of tabs) {
       const split = pinned ? undefined : ws.splits.find((sp) => sp.tabs.includes(tab.id))
       if (!split) out.push({ key: tab.id, ids: [tab.id], tab })
-      else if (!shown.has(split.id)) {
-        shown.add(split.id)
-        out.push({ key: split.id, ids: split.tabs, split })
-      }
+      else if (!out.some((r) => r.key === split.id)) out.push({ key: split.id, ids: split.tabs, split })
     }
     return out
   })

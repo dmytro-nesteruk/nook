@@ -119,15 +119,19 @@ const siteOf = (url: string): string | null => {
   }
 }
 
+/** Data read from disk: its shape is unknown, so every field is checked by hand below. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any
+
 /** Saved permissions from disk: only known keys, only 'allow'/'deny', only real origins. */
-function sanitizePermissions(raw: any): Record<string, SitePermissions> {
+function sanitizePermissions(raw: Json): Record<string, SitePermissions> {
   const out: Record<string, SitePermissions> = {}
   if (!raw || typeof raw !== 'object') return out
   for (const [origin, perms] of Object.entries(raw)) {
     if (permissionOrigin(origin) !== origin || !perms || typeof perms !== 'object') continue
     const site: SitePermissions = {}
     for (const key of PERMISSION_KEYS) {
-      const value = (perms as any)[key]
+      const value = (perms as Json)[key]
       if (value === 'allow' || value === 'deny') site[key] = value
     }
     if (Object.keys(site).length) out[origin] = site
@@ -136,15 +140,15 @@ function sanitizePermissions(raw: any): Record<string, SitePermissions> {
 }
 
 /** Validates data from disk: corrupted or foreign fields are discarded. */
-function sanitize(raw: any): PersistedState {
+function sanitize(raw: Json): PersistedState {
   // The language first: default names below are in it.
   const language: LangSetting = isLangSetting(raw?.language) ? raw.language : 'system'
   setLanguage(language)
   if (!raw || !Array.isArray(raw.workspaces)) return defaultState(language)
   const workspaces: Workspace[] = raw.workspaces
     // Temporary spaces are never written to disk; if one somehow got there, discard it.
-    .filter((w: any) => w && isStr(w.id) && !w.temporary)
-    .map((w: any) => ({
+    .filter((w: Json) => w && isStr(w.id) && !w.temporary)
+    .map((w: Json) => ({
       id: w.id,
       name: isStr(w.name) && w.name.trim() ? w.name : tr('ws.fallbackName'),
       color: isStr(w.color) ? w.color : COLORS[0].value,
@@ -153,8 +157,8 @@ function sanitize(raw: any): PersistedState {
       splits: [],
       tabs: Array.isArray(w.tabs)
         ? w.tabs
-            .filter((t: any) => t && isStr(t.id) && isStr(t.url))
-            .map((t: any): Tab => ({
+            .filter((t: Json) => t && isStr(t.id) && isStr(t.url))
+            .map((t: Json): Tab => ({
               id: t.id,
               url: t.url,
               title: isStr(t.title) ? t.title : '',
@@ -165,13 +169,13 @@ function sanitize(raw: any): PersistedState {
         : [],
     }))
   if (!workspaces.length) return defaultState(language)
-  raw.workspaces.forEach((rw: any) => {
+  raw.workspaces.forEach((rw: Json) => {
     const w = workspaces.find((x) => x.id === rw?.id)
     if (!w) return
     w.splits = Array.isArray(rw.splits)
       ? rw.splits
-          .filter((s: any) => s && isStr(s.id) && Array.isArray(s.tabs) && s.tabs.every(isStr))
-          .map((s: any): Split => {
+          .filter((s: Json) => s && isStr(s.id) && Array.isArray(s.tabs) && s.tabs.every(isStr))
+          .map((s: Json): Split => {
             const sizes = Array.isArray(s.sizes) ? s.sizes : []
             const valid = sizes.length === s.tabs.length && sizes.every((x: unknown) => typeof x === 'number' && x > 0)
             const sum = valid ? sizes.reduce((a: number, x: number) => a + x, 0) : 0
@@ -672,7 +676,10 @@ export class Browser {
       case 'peek': return this.setPeek(!!c.on)
       case 'window':
         if (c.action === 'minimize') this.win.minimize()
-        else if (c.action === 'maximize') this.win.isMaximized() ? this.win.unmaximize() : this.win.maximize()
+        else if (c.action === 'maximize') {
+          if (this.win.isMaximized()) this.win.unmaximize()
+          else this.win.maximize()
+        }
         else if (c.action === 'close') this.win.close()
         return
     }
