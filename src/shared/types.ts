@@ -10,6 +10,17 @@ export interface Tab {
   pinned: boolean
   /** The address a pinned tab returns to after being unloaded. */
   pinnedUrl?: string
+  /** The folder of a pinned tab (none: the top level of the pinned section). */
+  folderId?: string
+}
+
+/** A folder in the pinned section (src/main/folders.ts). */
+export interface Folder {
+  id: string
+  name: string
+  /** The folder it is in; null — the top level. */
+  parentId: string | null
+  collapsed: boolean
 }
 
 /** Permissions we ask the user about. */
@@ -52,6 +63,10 @@ export interface Workspace {
   permissions: Record<string, SitePermissions>
   /** Split views: groups of tabs shown side by side. */
   splits: Split[]
+  /** Folders of the pinned section. */
+  folders: Folder[]
+  /** Order of folders and pinned tabs among their siblings (folders.ts). */
+  pinnedOrder: string[]
   /**
    * Temporary space: the session lives only in memory, nothing is saved to disk, everything is wiped
    * when the space or the browser is closed.
@@ -238,6 +253,15 @@ export type Command =
   | { type: 'tabMenu'; tabId: string }
   /** Ctrl+click: show the tab next to the active one (split view). */
   | { type: 'splitTab'; tabId: string }
+  /** A new folder in parentId (null — the top level); tabId, if given, goes into it. */
+  | { type: 'folderNew'; parentId: string | null; tabId?: string }
+  | { type: 'folderRename'; id: string; name: string }
+  | { type: 'folderToggle'; id: string }
+  | { type: 'folderMenu'; id: string }
+  /** Drag and drop in the pinned section: a folder or tab goes into parentId before beforeId (null — at the end). */
+  | { type: 'pinnedMove'; id: string; parentId: string | null; beforeId: string | null }
+  /** Right click on an empty spot of the pinned section. */
+  | { type: 'pinnedMenu' }
   /** A tab started (tabId) or stopped (null) being dragged in the list: drop zones over the page. */
   | { type: 'tabDrag'; tabId: string | null }
   /** Overlay: the dragged tab was dropped on the left or right half of the pane targetId. */

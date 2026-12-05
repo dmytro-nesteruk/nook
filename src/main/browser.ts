@@ -23,6 +23,7 @@ import type {
   DefaultBrowserStatus,
   DnsProvider,
   DownloadSettings,
+  Folder,
   PaletteAction,
   PaletteTab,
   PermissionKey,
@@ -44,6 +45,7 @@ import { errorPageScript } from './errorpage'
 import { Extensions } from './extensions'
 import { fetchFavicon } from './favicon'
 import { Finder } from './find'
+import { contentsOf, folderTree, normalizeFolders, placePinned } from './folders'
 import { HTTPS_TIMEOUT_MS, allowHttp, failNextRequest, wasUpgraded } from './https'
 import { currentLang, setLanguage, systemLang, tr } from './i18n'
 import { buildAppMenu } from './menus'
@@ -95,6 +97,7 @@ const uid = (): string => randomUUID()
 const partitionFor = (ws: Workspace): string => (ws.temporary ? `ws-${ws.id}` : `persist:ws-${ws.id}`)
 
 const TEMP_COLOR = '#8b8d98'
+const FOLDER_NAME_MAX = 60
 /** On Windows, "&" in a menu item marks a hotkey letter; we double it in foreign text. */
 const menuLabel = (s: string): string => s.replace(/&/g, '&&')
 const originOf = (url: string): string | null => {
@@ -122,6 +125,8 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
         tabs: [],
         permissions: {},
         splits: [],
+        folders: [],
+        pinnedOrder: [],
       },
     ],
     adblockAllowlist: [],
@@ -177,6 +182,17 @@ function sanitize(raw: Json): PersistedState {
       activeTabId: isStr(w.activeTabId) ? w.activeTabId : null,
       permissions: sanitizePermissions(w.permissions),
       splits: [],
+      folders: Array.isArray(w.folders)
+        ? w.folders
+            .filter((f: Json) => f && isStr(f.id) && isStr(f.name))
+            .map((f: Json): Folder => ({
+              id: f.id,
+              name: f.name.slice(0, FOLDER_NAME_MAX),
+              parentId: isStr(f.parentId) ? f.parentId : null,
+              collapsed: !!f.collapsed,
+            }))
+        : [],
+      pinnedOrder: Array.isArray(w.pinnedOrder) ? w.pinnedOrder.filter(isStr) : [],
       tabs: Array.isArray(w.tabs)
         ? w.tabs
             .filter((t: Json) => t && isStr(t.id) && isStr(t.url))
@@ -187,6 +203,7 @@ function sanitize(raw: Json): PersistedState {
               favicon: isStr(t.favicon) ? t.favicon : null,
               pinned: !!t.pinned,
               pinnedUrl: t.pinned ? (isStr(t.pinnedUrl) ? t.pinnedUrl : t.url) : undefined,
+              folderId: t.pinned && isStr(t.folderId) ? t.folderId : undefined,
             }))
         : [],
     }))
@@ -212,6 +229,7 @@ function sanitize(raw: Json): PersistedState {
   for (const w of workspaces) {
     if (!w.tabs.some((t) => t.id === w.activeTabId)) w.activeTabId = null
     cleanSplits(w)
+    normalizeFolders(w)
   }
   const b = raw.window
   const validBounds = b && [b.x, b.y, b.width, b.height].every((n) => Number.isFinite(n))
@@ -628,6 +646,7 @@ export class Browser {
       tr('palette.settingsDownloads.kw'),
     )
     add('mini', tr('palette.mini'), () => this.openMini(), 'Ctrl+Alt+N', tr('palette.mini.kw'))
+    add('new-folder', tr('palette.newFolder'), () => this.newFolder(ws, null), undefined, tr('palette.newFolder.kw'))
     add('new-workspace', tr('palette.newSpace'), () => this.addWorkspace(), undefined, tr('palette.space.kw'))
     add(
       'temp-workspace',
@@ -685,7 +704,10 @@ export class Browser {
 
   /** Marks changes: saves the state (if needed) and sends it to the UI. */
   private changed(persist = true): void {
-    for (const ws of this.state.workspaces) cleanSplits(ws)
+    for (const ws of this.state.workspaces) {
+      cleanSplits(ws)
+      normalizeFolders(ws)
+    }
     if (persist) store.save(this.persisted())
     if (this.broadcastQueued) return
     this.broadcastQueued = true
@@ -777,6 +799,25 @@ export class Browser {
         if (isStr(c.tabId)) this.startTabDrag(c.tabId)
         else this.endTabDrag()
         return
+      case 'folderNew':
+        if (c.parentId === null || isStr(c.parentId))
+          this.newFolder(this.activeWs(), c.parentId, isStr(c.tabId) ? c.tabId : undefined)
+        return
+      case 'folderRename':
+        if (isStr(c.id) && isStr(c.name)) this.renameFolder(c.id, c.name)
+        return
+      case 'folderToggle':
+        if (isStr(c.id)) this.toggleFolder(c.id)
+        return
+      case 'folderMenu':
+        if (isStr(c.id)) this.folderMenu(c.id)
+        return
+      case 'pinnedMove':
+        if (isStr(c.id) && (c.parentId === null || isStr(c.parentId)) && (c.beforeId === null || isStr(c.beforeId)))
+          this.pinnedMove(c.id, c.parentId, c.beforeId)
+        return
+      case 'pinnedMenu':
+        return this.popup([{ label: tr('folder.new'), click: () => this.newFolder(this.activeWs(), null) }])
       case 'splitTab':
         if (isStr(c.tabId)) this.splitTab(c.tabId)
         return
@@ -1506,6 +1547,8 @@ export class Browser {
       tabs: [],
       permissions: {},
       splits: [],
+      folders: [],
+      pinnedOrder: [],
       temporary: true,
     }
     this.state.workspaces.push(ws)
@@ -1524,6 +1567,8 @@ export class Browser {
       tabs: [],
       permissions: {},
       splits: [],
+      folders: [],
+      pinnedOrder: [],
     }
     this.state.workspaces.splice(n, 0, ws)
     // Extensions load asynchronously: start now, before the space's first page.
@@ -1900,6 +1945,7 @@ export class Browser {
         : []
     this.popup([
       { label: tab.pinned ? tr('tab.unpin') : tr('tab.pin'), click: () => this.togglePin(tab.id) },
+      { label: tr('tab.moveToFolder'), submenu: this.folderMenuItems(ws, tab) },
       { label: tr('tab.duplicate'), click: () => this.openTab(ws, tab.url, { after: tab.id }) },
       { label: tr('tab.copyLink'), click: () => clipboard.writeText(tab.url) },
       ...splitItems,
@@ -1926,6 +1972,120 @@ export class Browser {
           ]
         : [{ label: tr('tab.close'), click: () => this.closeTab(tab.id) }]),
     ])
+  }
+
+  // ---------- Folders of the pinned section (folders.ts) ----------
+
+  /** A new folder (in parentId or at the top level), optionally with a tab in it; its name is edited right away. */
+  private newFolder(ws: Workspace, parentId: string | null, tabId?: string): void {
+    if (parentId && !ws.folders.some((f) => f.id === parentId)) return
+    const folder: Folder = { id: uid(), name: tr('folder.new'), parentId, collapsed: false }
+    ws.folders.push(folder)
+    placePinned(ws, folder.id, parentId, null)
+    // The parent folders open, so the new one is visible.
+    for (let p = parentId; p; p = ws.folders.find((f) => f.id === p)?.parentId ?? null) {
+      const parent = ws.folders.find((f) => f.id === p)
+      if (parent) parent.collapsed = false
+    }
+    if (tabId && ws.tabs.some((t) => t.id === tabId)) placePinned(ws, tabId, folder.id, null)
+    this.layout()
+    this.changed()
+    this.win?.webContents.focus()
+    this.sendState()
+    this.win?.webContents.send('start-rename', folder.id)
+  }
+
+  private findFolder(id: string): { ws: Workspace; folder: Folder } | null {
+    for (const ws of this.state.workspaces) {
+      const folder = ws.folders.find((f) => f.id === id)
+      if (folder) return { ws, folder }
+    }
+    return null
+  }
+
+  private renameFolder(id: string, name: string): void {
+    const hit = this.findFolder(id)
+    const clean = name.trim().slice(0, FOLDER_NAME_MAX)
+    if (!hit || !clean || clean === hit.folder.name) return
+    hit.folder.name = clean
+    this.changed()
+  }
+
+  private toggleFolder(id: string): void {
+    const hit = this.findFolder(id)
+    if (!hit) return
+    hit.folder.collapsed = !hit.folder.collapsed
+    this.changed()
+  }
+
+  private folderMenu(id: string): void {
+    const hit = this.findFolder(id)
+    if (!hit) return
+    const { ws, folder } = hit
+    const { tabs } = contentsOf(ws, id)
+    this.popup([
+      { label: tr('folder.newInside'), click: () => this.newFolder(ws, id) },
+      {
+        label: tr('folder.rename'),
+        click: () => {
+          this.win?.webContents.focus()
+          this.win?.webContents.send('start-rename', folder.id)
+        },
+      },
+      { type: 'separator' },
+      {
+        label: tabs.length ? tr('folder.deleteWithTabs', { n: tabs.length }) : tr('folder.delete'),
+        click: () => this.deleteFolder(ws, id),
+      },
+    ])
+  }
+
+  /** Deletes a folder with everything inside: its tabs are closed (Ctrl+Shift+T brings them back). */
+  private deleteFolder(ws: Workspace, id: string): void {
+    const { folders, tabs } = contentsOf(ws, id)
+    for (const tabId of tabs) {
+      const tab = ws.tabs.find((t) => t.id === tabId)
+      if (!tab) continue
+      this.rememberClosed(ws, tab)
+      this.detach(ws, tab, true)
+    }
+    const gone = new Set([id, ...folders])
+    ws.folders = ws.folders.filter((f) => !gone.has(f.id))
+    this.layout()
+    this.changed()
+  }
+
+  private pinnedMove(id: string, parentId: string | null, beforeId: string | null): void {
+    const ws = this.activeWs()
+    if (!placePinned(ws, id, parentId, beforeId)) return
+    // A tab that became pinned leaves its split view (cleanSplits in changed()).
+    this.layout()
+    this.changed()
+  }
+
+  /** "Move to folder" in a tab's menu: the space's folders as an indented list, plus a new folder. */
+  private folderMenuItems(ws: Workspace, tab: Tab): MenuItemConstructorOptions[] {
+    const current = tab.pinned ? (tab.folderId ?? null) : undefined
+    return [
+      ...(tab.pinned
+        ? [
+            {
+              label: tr('folder.none'),
+              type: 'checkbox' as const,
+              checked: current === null,
+              click: () => this.pinnedMove(tab.id, null, null),
+            },
+          ]
+        : []),
+      ...folderTree(ws).map(({ folder, depth }) => ({
+        label: '\u2003'.repeat(depth) + menuLabel(folder.name),
+        type: 'checkbox' as const,
+        checked: current === folder.id,
+        click: () => this.pinnedMove(tab.id, folder.id, null),
+      })),
+      { type: 'separator' },
+      { label: tr('folder.new'), click: () => this.newFolder(ws, null, tab.id) },
+    ]
   }
 
   private workspaceMenu(id: string): void {

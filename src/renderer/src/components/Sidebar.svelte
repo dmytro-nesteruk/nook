@@ -6,6 +6,7 @@
   import Downloads from './Downloads.svelte'
   import Icon from './Icon.svelte'
   import PermissionCard from './PermissionCard.svelte'
+  import PinnedTree from './PinnedTree.svelte'
   import TabList from './TabList.svelte'
   import TitleBar from './TitleBar.svelte'
   import UpdateCard from './UpdateCard.svelte'
@@ -14,7 +15,6 @@
 
   let { s, ws }: { s: UiState; ws: Workspace } = $props()
 
-  const pinnedTabs = $derived(ws.tabs.filter((t) => t.pinned))
   const tabs = $derived(ws.tabs.filter((t) => !t.pinned))
   const activeTab = $derived(ws.tabs.find((t) => t.id === ws.activeTabId) ?? null)
 
@@ -41,7 +41,7 @@
   <PermissionCard prompts={s.prompts.filter((p) => p.tabId === ws.activeTabId)} />
   <WorkspaceHeader {ws} hasTabs={tabs.length > 0} />
   <div class="scroll">
-    <TabList tabs={pinnedTabs} {ws} {s} pinned={true} />
+    <PinnedTree {ws} {s} />
     <div class="sep"></div>
     <button class="new-tab" onclick={() => (app.focusRequest = 'new')}>
       <Icon name="plus" size={14} />
