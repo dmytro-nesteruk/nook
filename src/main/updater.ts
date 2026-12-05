@@ -2,6 +2,8 @@
 // by electron-builder (resources/app-update.yml from the publish section of electron-builder.yml).
 // The behavior is “confirmation only”: Nook on its own only checks whether a new version exists;
 // it downloads and installs it only after “Update”.
+// macOS: electron-updater only checks; downloading and replacing the app is mac-update.ts
+// (electron-updater's own way, Squirrel.Mac, needs an Apple Developer ID signature).
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -10,6 +12,7 @@ import electronUpdater from 'electron-updater'
 
 import type { UpdateState } from '../shared/types'
 import { tr } from './i18n'
+import { type UpdateFile, canReplaceApp, downloadAndInstall } from './mac-update'
 
 const { autoUpdater } = electronUpdater
 
@@ -18,6 +21,8 @@ const FIRST_CHECK_MS = 15_000
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 
 /** Whether the releases address is baked into the build (without it electron-updater just errors). */
+const IS_MAC = process.platform === 'darwin'
+
 const configured = (): boolean => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml'))
 
 export class Updater {
@@ -31,14 +36,17 @@ export class Updater {
   }
   /** The version whose card was dismissed (“Later”): not shown again until a newer version. */
   private dismissed: string | null = null
+  /** macOS: the .zip of the found version (from latest-mac.yml), downloaded by mac-update.ts. */
+  private macFile: UpdateFile | null = null
 
   constructor(private readonly changed: () => void) {
     autoUpdater.autoDownload = false
     autoUpdater.autoInstallOnAppQuit = false
     autoUpdater.on('checking-for-update', () => this.set({ status: 'checking', error: null }))
-    autoUpdater.on('update-available', (info) =>
-      this.set({ status: 'available', version: info.version, checkedAt: Date.now() }),
-    )
+    autoUpdater.on('update-available', (info) => {
+      this.macFile = info.files.find((f) => f.url.endsWith('.zip')) ?? null
+      this.set({ status: 'available', version: info.version, checkedAt: Date.now() })
+    })
     autoUpdater.on('update-not-available', () => this.set({ status: 'latest', version: null, checkedAt: Date.now() }))
     autoUpdater.on('download-progress', (p) => this.set({ status: 'downloading', percent: Math.floor(p.percent) }))
     autoUpdater.on('update-downloaded', () => {
@@ -66,8 +74,26 @@ export class Updater {
 
   install(): void {
     if (!this.state.version || this.state.status === 'downloading' || this.state.status === 'ready') return
+    if (IS_MAC) return this.installMac(this.state.version)
     this.set({ status: 'downloading', percent: 0, error: null })
     autoUpdater.downloadUpdate().catch(() => {})
+  }
+
+  private installMac(version: string): void {
+    if (!canReplaceApp()) return this.set({ status: 'error', error: tr('update.macNotWritable') })
+    const file = this.macFile
+    if (!file) return this.set({ status: 'error', error: tr('update.noReleases') })
+    this.set({ status: 'downloading', percent: 0, error: null })
+    downloadAndInstall(version, file, (percent) => {
+      if (percent !== this.state.percent) this.set({ percent })
+    })
+      .then(() => this.set({ status: 'ready', percent: 100 }))
+      .catch((err: Error) =>
+        this.set({
+          status: 'error',
+          error: /checksum/.test(err.message) ? tr('update.badChecksum') : shortError(err),
+        }),
+      )
   }
 
   dismiss(): void {

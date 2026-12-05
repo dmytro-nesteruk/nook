@@ -1,7 +1,7 @@
 # Nook
 
 Pet project: a private Arc-style browser with spaces (workspaces) and vertical tabs.
-Electron + TypeScript + Svelte. License: MIT (`LICENSE`).
+Electron + TypeScript + Svelte, for Windows and macOS (Apple Silicon). License: MIT (`LICENSE`).
 
 The interface is available in English and Ukrainian (Settings → General → Language).
 
@@ -14,13 +14,27 @@ pnpm start      # build and run
 pnpm typecheck  # type checking
 pnpm lint       # ESLint
 pnpm format     # Prettier (imports are sorted too)
-pnpm dist       # installer: dist/Nook-Setup-<version>.exe
+pnpm dist       # Windows installer: dist/Nook-Setup-<version>.exe
+pnpm exec electron-builder --mac   # on a Mac, after pnpm build: dist/Nook-<version>-arm64.dmg
 ```
 
 The installer installs Nook for the current user (no administrator rights) into
 `%LOCALAPPDATA%\Programs\Nook` and registers it in Windows as a browser (`build/installer.nsh`).
 Making it the default browser is up to the user: "Settings → General" opens
 the relevant Windows Settings page. The icon is drawn by `build/make-icon.ps1`.
+
+### macOS
+
+Download `Nook-<version>-arm64.dmg` from the [releases](https://github.com/dmytro-nesteruk/nook/releases),
+drag Nook to Applications, and before the first launch run once in Terminal:
+
+```sh
+xattr -cr /Applications/Nook.app
+```
+
+Nook isn't signed with an Apple Developer ID (only ad-hoc), so without this macOS says the downloaded app
+"is damaged". Updates don't need it: Nook downloads them itself (`src/main/mac-update.ts`).
+Settings → General → "Make Nook the default browser" asks macOS directly.
 
 ### Releasing a new version (self-update)
 
@@ -33,31 +47,23 @@ don't look for updates: they need to be reinstalled once.
 
 Releases are made by GitHub Actions (`.github/workflows/release.yml`): on GitHub, open
 **Actions → Release → Run workflow** and leave "version" empty (the version is picked from the commits)
-or enter `patch`, `minor`, `major` or an exact `X.Y.Z`. The workflow runs `pnpm release` on Windows
-with the repository's own token; nothing has to be set up locally.
+or enter `patch`, `minor`, `major` or an exact `X.Y.Z`. It runs with the repository's own token;
+nothing has to be set up locally.
 
-`pnpm release` ([release-it](https://github.com/release-it/release-it), `.release-it.json`):
-
-1. checks the project: `lint`, `format:check`, `typecheck`;
-2. picks the next version from the commits since the last tag (`fix:` → 0.1.1, `feat:` → 0.2.0)
-   and writes them to `CHANGELOG.md`;
-3. builds the installer with the new version (`pnpm dist`);
-4. commits `chore(release): vX.Y.Z`, tags `vX.Y.Z` and pushes;
-5. creates the GitHub release "Nook X.Y.Z" with the changelog as its notes, uploads the installer
-   and `latest.yml` while it is still a draft, and only then publishes it, so an installed Nook
-   never sees a release without files.
+1. `pnpm release` ([release-it](https://github.com/release-it/release-it), `.release-it.json`) checks the
+   project (`lint`, `format:check`, `typecheck`), picks the next version from the commits since the last
+   tag (`fix:` → 0.1.1, `feat:` → 0.2.0), writes them to `CHANGELOG.md`, commits
+   `chore(release): vX.Y.Z`, tags `vX.Y.Z`, pushes, and creates a **draft** release "Nook X.Y.Z"
+   with the changelog as its notes.
+2. Windows and macOS machines build in parallel and upload their files into the draft:
+   `Nook-Setup-X.Y.Z.exe` + `latest.yml`, `Nook-X.Y.Z-arm64.dmg` / `-mac.zip` + `latest-mac.yml`.
+3. The draft is published. Installed copies of Nook never see drafts, so they never see a release
+   with only some of its files. If a build fails, rerun the failed jobs on the run's page.
 
 The very first release is version `0.1.0`: it was never published, and the commits before
 Conventional Commits were adopted give release-it nothing to pick a version from.
 
-Locally (from `main`, with everything pushed) the same works with a GitHub token in `GH_TOKEN`,
-e.g. the one Git already uses for `git push` (only in the current terminal window):
-
-```powershell
-$env:GH_TOKEN = ("protocol=https`nhost=github.com`n`n" | git credential fill | Select-String '^password=').Line.Substring(9)
-pnpm release --dry-run          # a rehearsal that changes nothing
-pnpm release                    # asks for confirmation at every step; or pnpm release 1.0.0
-```
+To see which version and changelog the next release would get: `pnpm release --dry-run` (changes nothing).
 
 ### Commits and Git hooks
 
@@ -80,9 +86,9 @@ Skip the hooks once: `LEFTHOOK=0 git commit …`.
 - `src/shared/` — shared types; `src/shared/i18n/` — interface strings: `en.ts` (source) and `uk.ts`.
   A new language is a new dictionary file plus an entry in `i18n/index.ts`.
 
-The profile (spaces, tabs, cookies) of an installed Nook is `%APPDATA%\Nook`.
-Running from source (`pnpm dev`/`pnpm start`) uses a separate profile `%APPDATA%\Nook Dev`,
-so both can run at the same time.
+The profile (spaces, tabs, cookies) of an installed Nook is `%APPDATA%\Nook`
+(macOS: `~/Library/Application Support/Nook`). Running from source (`pnpm dev`/`pnpm start`) uses
+a separate profile `Nook Dev` next to it, so both can run at the same time.
 
 ## Privacy
 

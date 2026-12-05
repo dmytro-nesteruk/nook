@@ -12,9 +12,9 @@
   },
   "github": {
     "release": true,
+    "draft": true,
     "releaseName": "Nook ${version}",
-    "tokenRef": "GH_TOKEN",
-    "assets": ["dist/Nook-Setup-*.exe", "dist/Nook-Setup-*.exe.blockmap", "dist/latest.yml"]
+    "tokenRef": "GH_TOKEN"
   },
   "plugins": {
     "@release-it/conventional-changelog": {
@@ -26,7 +26,6 @@
     }
   },
   "hooks": {
-    "before:init": ["pnpm lint", "pnpm format:check", "pnpm typecheck"],
-    "after:bump": ["node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"", "pnpm dist"]
+    "before:init": ["pnpm lint", "pnpm format:check", "pnpm typecheck"]
   }
 }

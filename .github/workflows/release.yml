@@ -1,6 +1,11 @@
 # Release: Actions → Release → Run workflow (README, "Releasing a new version").
-# Runs `pnpm release` (release-it, .release-it.json) on Windows: checks, CHANGELOG.md, installer build,
-# the release commit and tag pushed to main, and the GitHub release with the installer and latest.yml.
+#
+# 1. version  — release-it (.release-it.json): checks, CHANGELOG.md, the release commit and tag pushed
+#               to main, and a *draft* GitHub release with the changelog as its notes.
+# 2. build    — Windows and macOS in parallel: electron-builder builds the installers and uploads them,
+#               with latest.yml / latest-mac.yml, into that draft.
+# 3. publish  — the draft becomes a release. Installed copies of Nook never see drafts, so they never
+#               see a release with only some of its files; if a build fails, rerun the failed jobs.
 name: Release
 
 on:
@@ -18,14 +23,18 @@ permissions:
   # Push the release commit and tag, create the release and upload its files.
   contents: write
 
+env:
+  # Git hooks aren't needed in CI: release-it runs the same checks.
+  LEFTHOOK: 0
+
 jobs:
-  release:
+  version:
     if: github.ref == 'refs/heads/main'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    env:
-      # The release commit is checked here already; Git hooks aren't needed in CI.
-      LEFTHOOK: 0
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      released: ${{ steps.release.outputs.released }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,8 +51,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Release
-        shell: bash
+      - name: Version, changelog, tag and draft release
+        id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
@@ -55,3 +64,56 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           pnpm release $VERSION --ci
+          # "No new version to release" also ends successfully: then there is no new tag on HEAD.
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git tag --points-at HEAD | grep -qx "v$version"; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No new version to release"
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.released == 'true'
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: macos-latest
+            target: --mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: v${{ needs.version.outputs.version }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and upload to the draft release
+        # bash on Windows too: it stops at the first failed command (set -e).
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pnpm build
+          pnpm exec electron-builder ${{ matrix.target }} --publish always
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "v${{ needs.version.outputs.version }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest

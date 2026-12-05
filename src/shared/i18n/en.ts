@@ -321,6 +321,8 @@ export const en = {
   'default.unavailableHint.mac':
     'This Nook runs from source (the “Nook Dev” profile) and isn’t registered in macOS as a browser. Install Nook from the .dmg.',
   'update.title': 'Updates',
+  'update.macNotWritable': 'Nook can’t replace itself where it is: move Nook to the Applications folder.',
+  'update.badChecksum': 'The downloaded update is damaged (checksum mismatch). Try again later.',
   'update.lead':
     'Every few hours Nook checks GitHub for a new version. It downloads and installs one only after you click “Update”; your tabs and spaces stay.',
   'update.unsupported': 'Updates work in the installed Nook; this one runs from source.',

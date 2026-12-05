@@ -38,6 +38,29 @@ mac:
     - name: Web
       schemes: [http, https]
       role: Viewer
+  # Apple Silicon only. .dmg is for installing by hand; .zip is what the self-update downloads
+  # (latest-mac.yml lists it; src/main/mac-update.ts).
+  target:
+    - target: dmg
+      arch: arm64
+    - target: zip
+      arch: arm64
+  category: public.app-category.productivity
+  icon: build/icon.png
+  # No Apple Developer ID: an ad-hoc signature ('-'), which Apple Silicon needs to run the app at all.
+  # Gatekeeper still treats a downloaded Nook as unidentified (README: xattr -cr). Hardened runtime is
+  # for notarization only and with an ad-hoc signature would break loading Electron's frameworks.
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  # Shown when a site asks for the camera or microphone (macOS requires the texts).
+  extendInfo:
+    NSCameraUsageDescription: A website in Nook wants to use the camera.
+    NSMicrophoneUsageDescription: A website in Nook wants to use the microphone.
+  # The .zip (all mac targets); the .dmg gets its own name below.
+  artifactName: Nook-${version}-arm64-mac.${ext}
+dmg:
+  artifactName: Nook-${version}-arm64.${ext}
 win:
   target: nsis
   icon: build/icon.png
