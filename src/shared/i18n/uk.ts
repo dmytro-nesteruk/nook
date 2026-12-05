@@ -300,6 +300,10 @@ export const uk: Messages = {
   'default.unavailable': 'Доступно у встановленому Nook',
   'default.unavailableHint':
     'Цей Nook запущено з коду (профіль «Nook Dev»), він не зареєстрований у Windows як браузер. Встановіть Nook інсталятором (pnpm dist).',
+  'default.yesHint.mac': 'Змінити це можна в Системних параметрах → Робочий стіл і Dock → Стандартний веббраузер.',
+  'default.noHint.mac': 'macOS попросить підтвердити зміну.',
+  'default.unavailableHint.mac':
+    'Цей Nook запущено з вихідного коду (профіль «Nook Dev»), і в macOS він не зареєстрований як браузер. Встановіть Nook з .dmg.',
   'update.title': 'Оновлення',
   'update.lead':
     'Раз на кілька годин Nook перевіряє на GitHub, чи вийшла нова версія. Завантажує й встановлює її лише після «Оновити»; вкладки й простори при цьому лишаються.',

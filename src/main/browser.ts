@@ -37,7 +37,7 @@ import type {
   Workspace,
 } from '../shared/types'
 import { allowlistEntry, onBlocked, setAllowlist } from './adblock'
-import { defaultBrowserStatus, openDefaultAppsSettings } from './default-browser'
+import { defaultBrowserStatus, makeDefaultBrowser } from './default-browser'
 import { applyDns } from './dns'
 import { Downloads } from './downloads'
 import { errorPageScript } from './errorpage'
@@ -1764,7 +1764,10 @@ export class Browser {
       case 'settingsReady':
         return this.settingsWin.push()
       case 'makeDefaultBrowser':
-        return openDefaultAppsSettings()
+        makeDefaultBrowser()
+        // macOS answers right in its dialog: check again a moment later (focus also triggers it).
+        setTimeout(() => void this.refreshDefaultBrowser(), 1500)
+        return
       case 'updateCheck':
         return this.updater.check()
       case 'updateInstall':

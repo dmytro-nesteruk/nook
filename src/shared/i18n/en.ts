@@ -316,6 +316,10 @@ export const en = {
   'default.unavailable': 'Available in the installed Nook',
   'default.unavailableHint':
     'This Nook runs from source (the “Nook Dev” profile) and isn’t registered in Windows as a browser. Install Nook with the installer (pnpm dist).',
+  'default.yesHint.mac': 'You can change this in System Settings → Desktop & Dock → Default web browser.',
+  'default.noHint.mac': 'macOS will ask you to confirm the change.',
+  'default.unavailableHint.mac':
+    'This Nook runs from source (the “Nook Dev” profile) and isn’t registered in macOS as a browser. Install Nook from the .dmg.',
   'update.title': 'Updates',
   'update.lead':
     'Every few hours Nook checks GitHub for a new version. It downloads and installs one only after you click “Update”; your tabs and spaces stay.',

@@ -30,6 +30,14 @@ publish:
   provider: github
   owner: dmytro-nesteruk
   repo: nook
+mac:
+  # Info.plist: Nook handles http/https links, so macOS lists it among browsers
+  # (System Settings → Desktop & Dock → Default web browser) and sends it links ('open-url', index.ts).
+  # Only here: on Windows the same is done by build/installer.nsh.
+  protocols:
+    - name: Web
+      schemes: [http, https]
+      role: Viewer
 win:
   target: nsis
   icon: build/icon.png

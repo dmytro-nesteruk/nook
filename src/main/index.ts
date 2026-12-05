@@ -27,9 +27,11 @@ if (process.platform === 'win32') {
   app.setAppUserModelId(app.isPackaged ? 'local.nook.browser' : process.execPath)
 }
 
+const isWebUrl = (url: string): boolean => /^https?:\/\//i.test(url)
+
 /**
  * Address from the command line: `nook https://…`. This is how Windows passes links to the default
- * browser. Only http(s) is accepted: file:, javascript: etc. from outside are not opened.
+ * browser (macOS uses the 'open-url' event instead, see below). Only http(s) is accepted: file:, javascript: etc. from outside are not opened.
  *
  * Windows launches Nook as `Nook.exe --single-argument <address>` (see build/installer.nsh):
  * everything after the flag is one address, so a link with spaces or "--something" won't become
@@ -42,7 +44,7 @@ function urlFromArgs(argv: string[]): string | null {
   const candidates = i >= 0 ? [argv.slice(i + 1).join(' ')] : argv.slice(1)
   for (const raw of candidates) {
     const arg = raw.replace(/\0+$/, '').trim()
-    if (/^https?:\/\//i.test(arg)) return arg
+    if (isWebUrl(arg)) return arg
   }
   return null
 }
@@ -52,6 +54,17 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   let browser: Browser | null = null
+  /** Links that arrived before Nook finished starting (macOS sends them right at launch). */
+  let pending: string[] | null = []
+
+  // macOS: links from other apps (Nook as the default browser) and from `open -a Nook <url>`.
+  // Only http(s), as on Windows; each opens in a mini window.
+  app.on('open-url', (e, url) => {
+    e.preventDefault()
+    if (!isWebUrl(url)) return
+    if (pending) pending.push(url)
+    else browser?.openMini(url)
+  })
 
   // An external link opens in a mini window; launching without an address just shows Nook.
   app.on('second-instance', (_e, argv) => {
@@ -74,5 +87,7 @@ if (!app.requestSingleInstanceLock()) {
     await browser.start()
     const url = urlFromArgs(process.argv)
     if (url) browser.openMini(url)
+    for (const u of pending ?? []) browser.openMini(u)
+    pending = null
   })
 }

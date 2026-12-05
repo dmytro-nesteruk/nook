@@ -100,14 +100,14 @@
               <span class="ok"><Icon name="check" size={16} /></span>
               <span>
                 <span class="title">{t('default.yes')}</span>
-                <span class="hint">{t('default.yesHint')}</span>
+                <span class="hint">{t(isMac ? 'default.yesHint.mac' : 'default.yesHint')}</span>
               </span>
             </div>
           {:else if s.defaultBrowser === 'no'}
             <div class="option">
               <span class="grow">
                 <span class="title">{t('default.no')}</span>
-                <span class="hint">{t('default.noHint')}</span>
+                <span class="hint">{t(isMac ? 'default.noHint.mac' : 'default.noHint')}</span>
                 <span class="buttons">
                   <button onclick={() => cmd({ type: 'makeDefaultBrowser' })}>{t('default.make')}</button>
                 </span>
@@ -117,7 +117,7 @@
             <div class="option">
               <span>
                 <span class="title">{t('default.unavailable')}</span>
-                <span class="hint">{t('default.unavailableHint')}</span>
+                <span class="hint">{t(isMac ? 'default.unavailableHint.mac' : 'default.unavailableHint')}</span>
               </span>
             </div>
           {/if}
