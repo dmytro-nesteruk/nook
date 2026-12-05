@@ -59,7 +59,12 @@ if (!app.requestSingleInstanceLock()) {
     if (url) browser?.openMini(url)
     else browser?.focus()
   })
-  app.on('window-all-closed', () => app.quit())
+  // macOS: the app stays in the Dock without windows (the main window is only hidden, see Browser),
+  // and clicking the Dock icon shows it again. Elsewhere closing the last window quits Nook.
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+  app.on('activate', () => browser?.focus())
 
   void app.whenReady().then(async () => {
     // The blocking engine must be ready before the first page.

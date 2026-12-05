@@ -1,13 +1,15 @@
 <script lang="ts">
   import type { UiState } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
+  import { isMac } from '../lib/platform'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
   let { s }: { s: UiState } = $props()
 </script>
 
-<div class="titlebar">
+<!-- macOS: the system traffic lights sit on the left (trafficLightPosition in browser.ts), our window buttons aren't needed. -->
+<div class="titlebar" class:mac={isMac}>
   <div class="group">
     <button title={t('title.hideSidebar')} onclick={() => cmd({ type: 'toggleSidebar' })}>
       <Icon name="sidebar" />
@@ -22,20 +24,22 @@
       <Icon name="reload" />
     </button>
   </div>
-  <div class="group">
-    <button title={t('title.minimize')} onclick={() => cmd({ type: 'window', action: 'minimize' })}>
-      <Icon name="minimize" size={14} />
-    </button>
-    <button
-      title={s.runtime.maximized ? t('title.restore') : t('title.maximize')}
-      onclick={() => cmd({ type: 'window', action: 'maximize' })}
-    >
-      <Icon name={s.runtime.maximized ? 'restore' : 'maximize'} size={14} />
-    </button>
-    <button class="close" title={t('title.close')} onclick={() => cmd({ type: 'window', action: 'close' })}>
-      <Icon name="close" size={14} />
-    </button>
-  </div>
+  {#if !isMac}
+    <div class="group">
+      <button title={t('title.minimize')} onclick={() => cmd({ type: 'window', action: 'minimize' })}>
+        <Icon name="minimize" size={14} />
+      </button>
+      <button
+        title={s.runtime.maximized ? t('title.restore') : t('title.maximize')}
+        onclick={() => cmd({ type: 'window', action: 'maximize' })}
+      >
+        <Icon name={s.runtime.maximized ? 'restore' : 'maximize'} size={14} />
+      </button>
+      <button class="close" title={t('title.close')} onclick={() => cmd({ type: 'window', action: 'close' })}>
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -45,6 +49,10 @@
     align-items: center;
     justify-content: space-between;
     -webkit-app-region: drag;
+  }
+
+  .titlebar.mac {
+    padding-left: 70px;
   }
 
   .group {

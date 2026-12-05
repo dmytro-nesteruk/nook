@@ -1,6 +1,6 @@
-// Application menu. The menu itself is hidden, but its keyboard shortcuts always work,
-// even when focus is on a site's page.
-import { Menu } from 'electron'
+// Application menu. On Windows the menu itself is hidden, but its keyboard shortcuts always work,
+// even when focus is on a site's page. On macOS it is the usual menu bar at the top of the screen.
+import { Menu, app } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 
 import type { Browser } from './browser'
@@ -13,7 +13,55 @@ export function buildAppMenu(b: Browser): Menu {
     click: () => b.switchWorkspaceIndex(i),
   }))
 
+  const isMac = process.platform === 'darwin'
+  const settings: MenuItemConstructorOptions = {
+    label: tr('menu.settings'),
+    accelerator: 'CmdOrCtrl+,',
+    click: () => b.openSettings(),
+  }
+
+  // macOS: the first menu is the app's own (it is titled "Nook" whatever its label);
+  // Settings and Quit live there instead of in File.
+  const macApp: MenuItemConstructorOptions[] = isMac
+    ? [
+        {
+          label: app.name,
+          submenu: [
+            { label: tr('menu.about'), role: 'about' },
+            { type: 'separator' },
+            settings,
+            { type: 'separator' },
+            { label: tr('menu.services'), role: 'services' },
+            { type: 'separator' },
+            { label: tr('menu.hide'), role: 'hide' },
+            { label: tr('menu.hideOthers'), role: 'hideOthers' },
+            { label: tr('menu.showAll'), role: 'unhide' },
+            { type: 'separator' },
+            { label: tr('menu.quitNook'), role: 'quit' },
+          ],
+        },
+      ]
+    : []
+  const macWindow: MenuItemConstructorOptions[] = isMac
+    ? [
+        {
+          label: tr('menu.window'),
+          role: 'window',
+          submenu: [
+            { label: tr('menu.minimize'), role: 'minimize' },
+            { label: tr('menu.zoom'), role: 'zoom' },
+            { type: 'separator' },
+            { label: tr('menu.front'), role: 'front' },
+          ],
+        },
+      ]
+    : []
+  const fileEnd: MenuItemConstructorOptions[] = isMac
+    ? []
+    : [settings, { type: 'separator' }, { label: tr('menu.quit'), role: 'quit' }]
+
   const template: MenuItemConstructorOptions[] = [
+    ...macApp,
     {
       label: tr('menu.file'),
       submenu: [
@@ -23,9 +71,7 @@ export function buildAppMenu(b: Browser): Menu {
         { label: tr('menu.closeTab'), accelerator: 'CmdOrCtrl+W', click: () => b.closeActiveTab() },
         { label: tr('menu.address'), accelerator: 'CmdOrCtrl+L', click: () => b.focusAddress('edit') },
         { label: tr('menu.palette'), accelerator: 'CmdOrCtrl+K', click: () => b.togglePalette() },
-        { label: tr('menu.settings'), accelerator: 'CmdOrCtrl+,', click: () => b.openSettings() },
-        { type: 'separator' },
-        { label: tr('menu.quit'), role: 'quit' },
+        ...fileEnd,
       ],
     },
     {
@@ -80,6 +126,7 @@ export function buildAppMenu(b: Browser): Menu {
         ...workspaceItems,
       ],
     },
+    ...macWindow,
   ]
   return Menu.buildFromTemplate(template)
 }

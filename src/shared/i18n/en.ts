@@ -61,6 +61,16 @@ export const en = {
   'menu.spaces': 'Spaces',
   'menu.newSpace': 'New space',
   'menu.tempSpace': 'Temporary space',
+  'menu.about': 'About Nook',
+  'menu.services': 'Services',
+  'menu.hide': 'Hide Nook',
+  'menu.hideOthers': 'Hide Others',
+  'menu.showAll': 'Show All',
+  'menu.quitNook': 'Quit Nook',
+  'menu.window': 'Window',
+  'menu.minimize': 'Minimize',
+  'menu.zoom': 'Zoom',
+  'menu.front': 'Bring All to Front',
 
   // Editing and navigation (context menus)
   'edit.cut': 'Cut',

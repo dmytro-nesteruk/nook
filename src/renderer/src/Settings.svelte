@@ -9,6 +9,7 @@
   } from '../../shared/types'
   import Icon from './components/Icon.svelte'
   import { currentLang, setLang, t } from './lib/i18n.svelte'
+  import { isMac } from './lib/platform'
 
   let s = $state<SettingsState | null>(null)
   let section = $state<SettingsSection>('general')
@@ -267,7 +268,9 @@
   of appearance, so a later no-drag cuts a hole in the drag strips above. If the button came
   first, the drag strips would cover it, and a mouse click would drag the window instead of closing it.
 -->
-<button class="close" title={t('settings.close')} onclick={close}><Icon name="close" size={16} /></button>
+{#if !isMac}
+  <button class="close" title={t('settings.close')} onclick={close}><Icon name="close" size={16} /></button>
+{/if}
 
 <style>
   /* Custom close button in the top-right corner (above the drag region). */

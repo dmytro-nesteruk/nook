@@ -69,6 +69,8 @@ export class MiniWindow {
       backgroundColor: '#1b1a20',
       // Like the settings window: no frame and no titleBarOverlay; the bar draws the buttons.
       titleBarStyle: 'hidden',
+      // macOS: the traffic lights are on the left of the bar (Mini.svelte leaves room for them).
+      trafficLightPosition: { x: 14, y: 14 },
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         sandbox: true,

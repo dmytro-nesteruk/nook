@@ -8,6 +8,8 @@ import type { Command } from '../shared/types'
 const CHANNELS = new Set(['state', 'focus-address', 'start-rename', 'overlay', 'settings', 'mini'])
 
 contextBridge.exposeInMainWorld('nook', {
+  // 'win32' | 'darwin' | …: the UI differs a little (window buttons, ⌘ instead of Ctrl).
+  platform: process.platform,
   cmd: (command: Command) => ipcRenderer.send('cmd', command),
   on: (channel: string, fn: (data: unknown) => void) => {
     if (!CHANNELS.has(channel)) return

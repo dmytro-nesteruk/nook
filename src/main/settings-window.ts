@@ -55,6 +55,8 @@ export class SettingsWindow {
       // No system frame, like the main window: the page draws the close button itself.
       // (Electron's titleBarOverlay buttons in a child window closed the whole browser.)
       titleBarStyle: 'hidden',
+      // macOS: the traffic lights in the top strip above the section list.
+      trafficLightPosition: { x: 16, y: 14 },
       minimizable: false,
       maximizable: false,
       webPreferences: {

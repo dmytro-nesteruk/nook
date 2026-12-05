@@ -13,6 +13,7 @@ declare module 'svelte/elements' {
 declare global {
   interface Window {
     nook: {
+      platform: string
       cmd(command: Command): void
       on(channel: 'state', fn: (state: UiState) => void): void
       on(channel: 'focus-address', fn: (mode: AddressMode) => void): void

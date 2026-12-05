@@ -51,6 +51,7 @@ import { isTabUrl, isWebUrl, searchUrl, toUrl } from './url'
 
 /** Sidebar width; must match the CSS in the UI. */
 const SIDEBAR_WIDTH = 260
+const IS_MAC = process.platform === 'darwin'
 /** Padding around the page (the page "floats" on the space's background color, like in Arc). */
 const GAP = 8
 const RADIUS = 10
@@ -230,6 +231,8 @@ export class Browser {
   private readonly views = new Map<string, ViewRecord>()
   private readonly closed: { wsId: string; url: string }[] = []
   private peek = false
+  /** macOS: Cmd+Q / the Dock's Quit, not the red button, which only hides the window. */
+  private quitting = false
   private htmlFullscreen = false
   private broadcastQueued = false
   /** webContents.id → tabId: the blocker only knows the Chromium page id, not our tab. */
@@ -318,6 +321,7 @@ export class Browser {
 
   focus(): void {
     if (!this.win) return
+    if (!this.win.isVisible()) this.win.show()
     if (this.win.isMinimized()) this.win.restore()
     this.win.focus()
   }
@@ -336,6 +340,8 @@ export class Browser {
       show: false,
       title: 'Nook',
       titleBarStyle: 'hidden',
+      // macOS: the system "traffic lights" sit in the sidebar's top row (TitleBar.svelte leaves room for them).
+      trafficLightPosition: { x: 16, y: 16 },
       backgroundColor: '#121116',
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
@@ -361,7 +367,18 @@ export class Browser {
     win.on('resize', () => this.layout())
     win.on('maximize', () => this.changed(false))
     win.on('unmaximize', () => this.changed(false))
-    win.on('close', () => {
+    if (IS_MAC) app.on('before-quit', () => (this.quitting = true))
+    win.on('close', (e) => {
+      // macOS: closing the window only hides it, as in other Mac apps; the Dock icon brings it back
+      // (index.ts, 'activate'). The app quits with Cmd+Q.
+      if (IS_MAC && !this.quitting) {
+        e.preventDefault()
+        if (win.isFullScreen()) {
+          win.once('leave-full-screen', () => win.hide())
+          win.setFullScreen(false)
+        } else win.hide()
+        return
+      }
       this.state.window = win.getNormalBounds()
       this.state.windowMaximized = win.isMaximized()
       store.saveNow(this.persisted())
@@ -411,6 +428,8 @@ export class Browser {
   private layout(): void {
     const win = this.win
     if (!win || win.isDestroyed()) return
+    // macOS: the traffic lights live in the sidebar; without it they would sit on top of the page.
+    if (IS_MAC) win.setWindowButtonVisibility(!this.state.sidebarHidden || this.peek)
     const ws = this.activeWs()
     cleanSplits(ws)
     const panes = this.visiblePanes(win)
