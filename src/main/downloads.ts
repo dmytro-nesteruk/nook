@@ -83,7 +83,13 @@ export class Downloads {
       entry = {
         item,
         path,
-        info: { id: randomUUID(), filename: basename(path), received: 0, total: item.getTotalBytes(), state: 'progressing' },
+        info: {
+          id: randomUUID(),
+          filename: basename(path),
+          received: 0,
+          total: item.getTotalBytes(),
+          state: 'progressing',
+        },
       }
       this.entries.unshift(entry)
       this.trim()

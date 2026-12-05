@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import { tick } from 'svelte'
   import type { OverlayState } from '../../../shared/types'
-  import { buildItems, type PaletteItem } from '../lib/palette'
+  import { t } from '../lib/i18n.svelte'
+  import { type PaletteItem, buildItems } from '../lib/palette'
   import Icon from './Icon.svelte'
 
   let { s }: { s: Extract<OverlayState, { mode: 'palette' }> } = $props()
@@ -65,7 +65,10 @@
           <div class="row" class:sel={i === selected} onmousemove={() => (selected = i)} onclick={() => run(item)}>
             <span class="icon">
               {#if item.kind === 'tab'}
-                {#if item.favicon}<img src={item.favicon} alt="" />{:else}<span class="dot" style:background={item.color}></span>{/if}
+                {#if item.favicon}<img src={item.favicon} alt="" />{:else}<span
+                    class="dot"
+                    style:background={item.color}
+                  ></span>{/if}
               {:else if item.kind === 'open'}
                 <Icon name="search" size={14} />
               {:else}

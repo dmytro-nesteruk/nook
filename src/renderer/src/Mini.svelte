@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { setLang, t } from './lib/i18n.svelte'
   import type { MiniState } from '../../shared/types'
   import Icon from './components/Icon.svelte'
+  import { setLang, t } from './lib/i18n.svelte'
 
   let s = $state<MiniState | null>(null)
   let input = $state<HTMLInputElement>()

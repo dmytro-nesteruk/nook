@@ -179,7 +179,8 @@ export const en = {
   'err.httpsText':
     '{host} can’t be opened over HTTPS. If you continue over HTTP, anything you view or enter here can be seen or changed on the way (for example, on public Wi-Fi).',
   'err.certTitle': 'Your connection is not secure',
-  'err.certText': 'The certificate of {host} is invalid. Someone may be intercepting the connection, so the page was not opened.',
+  'err.certText':
+    'The certificate of {host} is invalid. Someone may be intercepting the connection, so the page was not opened.',
   'err.offlineTitle': 'No internet connection',
   'err.offlineText': 'Check your network and try again.',
   'err.notFoundTitle': 'Site not found',
@@ -294,18 +295,23 @@ export const en = {
   'settings.section.downloads': 'Downloads',
   'settings.section.extensions': 'Extensions',
   'default.title': 'Default browser',
-  'default.lead': 'Then links from other apps (messengers, email, documents) open in Nook, in a mini window from which you can move the page to a space with one click.',
+  'default.lead':
+    'Then links from other apps (messengers, email, documents) open in Nook, in a mini window from which you can move the page to a space with one click.',
   'default.yes': 'Nook is your default browser',
   'default.yesHint': 'You can change this in Windows Settings, under Default apps.',
   'default.no': 'Links are opened by another browser right now',
-  'default.noHint': 'Windows doesn’t let apps make themselves the default browser: Windows Settings will open on Nook’s page, where one button at the top does it.',
+  'default.noHint':
+    'Windows doesn’t let apps make themselves the default browser: Windows Settings will open on Nook’s page, where one button at the top does it.',
   'default.make': 'Make Nook the default browser',
   'default.unavailable': 'Available in the installed Nook',
-  'default.unavailableHint': 'This Nook runs from source (the “Nook Dev” profile) and isn’t registered in Windows as a browser. Install Nook with the installer (pnpm dist).',
+  'default.unavailableHint':
+    'This Nook runs from source (the “Nook Dev” profile) and isn’t registered in Windows as a browser. Install Nook with the installer (pnpm dist).',
   'update.title': 'Updates',
-  'update.lead': 'Every few hours Nook checks GitHub for a new version. It downloads and installs one only after you click “Update”; your tabs and spaces stay.',
+  'update.lead':
+    'Every few hours Nook checks GitHub for a new version. It downloads and installs one only after you click “Update”; your tabs and spaces stay.',
   'update.unsupported': 'Updates work in the installed Nook; this one runs from source.',
-  'update.unconfigured': 'This build doesn’t say where to look for new versions (the publish section in electron-builder.yml).',
+  'update.unconfigured':
+    'This build doesn’t say where to look for new versions (the publish section in electron-builder.yml).',
   'update.checking': 'Checking…',
   'update.latest': 'This is the latest version.',
   'update.latestAt': 'This is the latest version (checked at {time}).',
@@ -316,19 +322,23 @@ export const en = {
   'update.never': 'Not checked yet.',
   'update.installTo': 'Update to {version}',
   'update.checkNow': 'Check now',
-  'extSettings.lead': 'Extensions from the Chrome Web Store work in every space except temporary ones. Each space has its own extension data: for example, you sign in to a password manager in each space separately. Every few hours Nook checks Google’s servers for extension updates.',
+  'extSettings.lead':
+    'Extensions from the Chrome Web Store work in every space except temporary ones. Each space has its own extension data: for example, you sign in to a password manager in each space separately. Every few hours Nook checks Google’s servers for extension updates.',
   'extSettings.remove': 'Remove',
   'extSettings.none': 'No extensions yet.',
   'extSettings.openStore': 'Open Chrome Web Store',
   'dns.title': 'Secure DNS',
-  'dns.lead': 'To open a site, the browser first asks a DNS server for its address. Nook encrypts these requests (DNS over HTTPS), so your provider and network can’t see which sites you open. Applies to all spaces.',
+  'dns.lead':
+    'To open a site, the browser first asks a DNS server for its address. Nook encrypts these requests (DNS over HTTPS), so your provider and network can’t see which sites you open. Applies to all spaces.',
   'dns.info.quad9': 'A Swiss non-profit. Doesn’t store IP addresses, blocks known malicious domains.',
   'dns.info.mullvad': 'From the VPN provider Mullvad. Keeps no query logs.',
   'dns.info.cloudflare': 'The fastest in most regions. Deletes logs within 24 hours, but it’s a large US company.',
-  'dns.info.system': 'Your provider’s or router’s DNS, unencrypted: they see which sites you open. Needed for Wi-Fi with a sign-in page (hotels, airports).',
+  'dns.info.system':
+    'Your provider’s or router’s DNS, unencrypted: they see which sites you open. Needed for Wi-Fi with a sign-in page (hotels, airports).',
   'dlSettings.title': 'Where to save files',
   'dlSettings.folder': 'To a folder',
-  'dlSettings.folderHint': 'Without asking, as soon as the download starts. Files with the same name get a number: file (1).pdf.',
+  'dlSettings.folderHint':
+    'Without asking, as soon as the download starts. Files with the same name get a number: file (1).pdf.',
   'dlSettings.missing': 'This folder doesn’t exist right now, so Nook will ask where to save.',
   'dlSettings.choose': 'Choose folder…',
   'dlSettings.reset': 'Back to the system Downloads folder',

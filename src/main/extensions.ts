@@ -12,9 +12,9 @@
 import { join } from 'node:path'
 import { app, nativeImage, session } from 'electron'
 import type { BaseWindow, ContextMenuParams, MenuItem, Session, WebContents } from 'electron'
-import type { ExtensionInfo } from '../shared/types'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, installExtension, uninstallExtension } from 'electron-chrome-web-store'
+import type { ExtensionInfo } from '../shared/types'
 
 export interface InstallRequest {
   name: string
@@ -175,7 +175,9 @@ export class Extensions {
     const cached = this.icons.get(key)
     if (cached !== undefined) return cached
     const icons = (ext.manifest.icons ?? {}) as Record<string, string>
-    const sizes = Object.keys(icons).map(Number).sort((a, b) => a - b)
+    const sizes = Object.keys(icons)
+      .map(Number)
+      .sort((a, b) => a - b)
     const size = sizes.find((s) => s >= 32) ?? sizes.at(-1)
     let url: string | null = null
     if (size) {
@@ -214,7 +216,11 @@ export class Extensions {
 
 /** Whether the extension requests access to all sites (<all_urls>, *://*\/* etc.). */
 function requestsAllSites(manifest: chrome.runtime.Manifest): boolean {
-  const m = manifest as { host_permissions?: string[]; permissions?: string[]; content_scripts?: { matches?: string[] }[] }
+  const m = manifest as {
+    host_permissions?: string[]
+    permissions?: string[]
+    content_scripts?: { matches?: string[] }[]
+  }
   const patterns = [
     ...(m.host_permissions ?? []),
     ...(m.permissions ?? []),

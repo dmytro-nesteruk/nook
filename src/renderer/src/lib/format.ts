@@ -1,4 +1,5 @@
 import { currentLang, t } from './i18n.svelte'
+
 /** Short address for display: just the domain, as in Arc. */
 export function prettyUrl(url: string): string {
   if (url === 'about:blank') return t('tabs.newTab')

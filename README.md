@@ -74,26 +74,26 @@ so both can run at the same time.
 
 ## Hotkeys
 
-| Keys | Action |
-|---|---|
-| Ctrl+T | New tab |
-| Ctrl+L | Address bar |
-| Ctrl+W | Close tab (a pinned tab is only unloaded) |
-| Ctrl+Shift+T | Reopen closed tab |
-| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
-| Ctrl+D | Pin / unpin |
-| Ctrl+1…9 | Go to space |
-| Ctrl+Shift+N | Temporary space |
-| Ctrl+Alt+N | Mini window |
-| Ctrl+K | Command palette |
-| Ctrl+click on a tab | Show beside the active one (split view) |
-| Ctrl+F, F3 / Shift+F3 | Find on page |
-| Ctrl+, | Settings |
-| Ctrl+S | Hide / show sidebar |
-| Ctrl+R, F5 / Ctrl+Shift+R | Reload / bypass cache |
-| Alt+← / Alt+→ | Back / forward |
-| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom |
-| F12 | Developer tools |
+| Keys                      | Action                                    |
+| ------------------------- | ----------------------------------------- |
+| Ctrl+T                    | New tab                                   |
+| Ctrl+L                    | Address bar                               |
+| Ctrl+W                    | Close tab (a pinned tab is only unloaded) |
+| Ctrl+Shift+T              | Reopen closed tab                         |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab                       |
+| Ctrl+D                    | Pin / unpin                               |
+| Ctrl+1…9                  | Go to space                               |
+| Ctrl+Shift+N              | Temporary space                           |
+| Ctrl+Alt+N                | Mini window                               |
+| Ctrl+K                    | Command palette                           |
+| Ctrl+click on a tab       | Show beside the active one (split view)   |
+| Ctrl+F, F3 / Shift+F3     | Find on page                              |
+| Ctrl+,                    | Settings                                  |
+| Ctrl+S                    | Hide / show sidebar                       |
+| Ctrl+R, F5 / Ctrl+Shift+R | Reload / bypass cache                     |
+| Alt+← / Alt+→             | Back / forward                            |
+| Ctrl+= / Ctrl+- / Ctrl+0  | Zoom                                      |
+| F12                       | Developer tools                           |
 
 ## Roadmap
 

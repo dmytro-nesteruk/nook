@@ -1,9 +1,9 @@
 // Ad and tracker blocking via the Ghostery engine (EasyList, EasyPrivacy, uBlock Origin lists).
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { ElectronBlocker } from '@ghostery/adblocker-electron'
 import { app, ipcMain, net, webContents } from 'electron'
 import type { Session } from 'electron'
-import { ElectronBlocker } from '@ghostery/adblocker-electron'
 
 const IPC_INJECT = '@ghostery/adblocker/inject-cosmetic-filters'
 const IPC_MUTATION = '@ghostery/adblocker/is-mutation-observer-enabled'
@@ -55,7 +55,7 @@ export function allowlistEntry(url: string): string | null {
   } catch {
     return null
   }
-  for (let h = host; h; ) {
+  for (let h = host; h;) {
     if (allowlist.has(h)) return h
     const dot = h.indexOf('.')
     if (dot < 0) return null

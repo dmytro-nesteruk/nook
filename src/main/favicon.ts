@@ -75,7 +75,13 @@ export async function fetchFavicon(ses: Session, url: string | undefined): Promi
       const meta = url.slice(5, comma)
       const type = meta.split(';')[0]
       const body = url.slice(comma + 1)
-      return decode(Buffer.from(meta.endsWith(';base64') ? body : decodeURIComponent(body), meta.endsWith(';base64') ? 'base64' : 'utf8'), type)
+      return decode(
+        Buffer.from(
+          meta.endsWith(';base64') ? body : decodeURIComponent(body),
+          meta.endsWith(';base64') ? 'base64' : 'utf8',
+        ),
+        type,
+      )
     }
     if (!/^https?:/i.test(url)) return null
     const res = await ses.fetch(url)

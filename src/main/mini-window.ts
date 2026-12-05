@@ -138,7 +138,8 @@ export class MiniWindow {
   handle(c: Command): void {
     const wc = this.site.webContents
     switch (c.type) {
-      case 'miniReady': return this.push()
+      case 'miniReady':
+        return this.push()
       case 'miniNavigate': {
         const url = typeof c.input === 'string' ? toUrl(c.input) : null
         if (url) {
@@ -147,12 +148,20 @@ export class MiniWindow {
         }
         return
       }
-      case 'miniBack': if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); return
-      case 'miniReload': return wc.reload()
-      case 'miniCopy': if (isWebUrl(this.url)) clipboard.writeText(this.url); return
-      case 'miniToSpace': return this.toSpace()
-      case 'miniSpaceMenu': return this.spaceMenu(Number(c.x), Number(c.y))
-      case 'miniClose': return this.close()
+      case 'miniBack':
+        if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
+        return
+      case 'miniReload':
+        return wc.reload()
+      case 'miniCopy':
+        if (isWebUrl(this.url)) clipboard.writeText(this.url)
+        return
+      case 'miniToSpace':
+        return this.toSpace()
+      case 'miniSpaceMenu':
+        return this.spaceMenu(Number(c.x), Number(c.y))
+      case 'miniClose':
+        return this.close()
     }
   }
 
@@ -219,7 +228,8 @@ export class MiniWindow {
     else if (ctrl && key === 'l') this.focusAddress()
     else if ((ctrl && key === 'r') || input.key === 'F5') wc.reload()
     else if (input.alt && input.key === 'ArrowLeft' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
-    else if (input.alt && input.key === 'ArrowRight' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
+    else if (input.alt && input.key === 'ArrowRight' && wc.navigationHistory.canGoForward())
+      wc.navigationHistory.goForward()
     else done = false
     if (done) e.preventDefault()
   }
@@ -305,7 +315,11 @@ export class MiniWindow {
       items.push({ label: tr('edit.copy'), role: 'copy' })
     } else {
       items.push(
-        { label: tr('nav.back'), enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+        {
+          label: tr('nav.back'),
+          enabled: wc.navigationHistory.canGoBack(),
+          click: () => wc.navigationHistory.goBack(),
+        },
         { label: tr('nav.reload'), click: () => wc.reload() },
         { type: 'separator' },
         { label: tr('mini.moveToSpace'), click: () => this.toSpace() },

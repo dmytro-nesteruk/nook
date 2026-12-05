@@ -1,5 +1,4 @@
 // Types shared between the main process and the UI.
-
 import type { Lang, LangSetting, MessageKey } from './i18n'
 
 export interface Tab {
@@ -16,7 +15,14 @@ export interface Tab {
 /** Permissions we ask the user about. */
 export type PermissionKey = 'camera' | 'microphone' | 'geolocation' | 'notifications' | 'clipboard-read' | 'midi'
 
-export const PERMISSION_KEYS: readonly PermissionKey[] = ['camera', 'microphone', 'geolocation', 'notifications', 'clipboard-read', 'midi']
+export const PERMISSION_KEYS: readonly PermissionKey[] = [
+  'camera',
+  'microphone',
+  'geolocation',
+  'notifications',
+  'clipboard-read',
+  'midi',
+]
 
 /** Translation key of a permission's name (perm.camera, …). */
 export const permissionMessage = (key: PermissionKey): MessageKey => `perm.${key}`
@@ -151,7 +157,8 @@ export interface UiState {
  * - unconfigured — a build without a releases address (publish in electron-builder.yml);
  * - idle — not checked yet; latest — there is no newer version.
  */
-export type UpdateStatus = 'unsupported' | 'unconfigured' | 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'error'
+export type UpdateStatus =
+  'unsupported' | 'unconfigured' | 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'error'
 
 export interface UpdateState {
   status: UpdateStatus

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import { tick } from 'svelte'
   import type { Workspace } from '../../../shared/types'
+  import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
 
   let { ws, hasTabs }: { ws: Workspace; hasTabs: boolean } = $props()

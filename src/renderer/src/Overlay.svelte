@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { OverlayState } from '../../shared/types'
   import FindBar from './components/FindBar.svelte'
-  import { setLang } from './lib/i18n.svelte'
   import Palette from './components/Palette.svelte'
+  import { setLang } from './lib/i18n.svelte'
 
   let state = $state<OverlayState>({ mode: null })
   window.nook.on('overlay', (s) => {

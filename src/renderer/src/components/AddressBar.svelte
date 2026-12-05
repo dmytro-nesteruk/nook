@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import { tick } from 'svelte'
   import type { AddressMode, Tab, UiState } from '../../../shared/types'
   import { prettyUrl } from '../lib/format'
+  import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
@@ -73,9 +73,7 @@
     <button
       class="shield"
       class:off={s.runtime.adblockOff}
-      title={s.runtime.adblockOff
-        ? t('address.adblockOff')
-        : t('address.blocked', { count: blockedCount })}
+      title={s.runtime.adblockOff ? t('address.adblockOff') : t('address.blocked', { count: blockedCount })}
       onclick={() => cmd({ type: 'shieldMenu' })}
     >
       <Icon name={s.runtime.adblockOff ? 'shieldOff' : 'shield'} size={14} />

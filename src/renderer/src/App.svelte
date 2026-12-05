@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t } from './lib/i18n.svelte'
   import { SPLIT_MIN_SHARE } from '../../shared/types'
-  import { app, cmd } from './lib/state.svelte'
   import Sidebar from './components/Sidebar.svelte'
+  import { t } from './lib/i18n.svelte'
+  import { app, cmd } from './lib/state.svelte'
 
   const s = $derived(app.s)
   const ws = $derived(s ? (s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]) : null)

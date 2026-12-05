@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import { tick } from 'svelte'
   import type { OverlayState } from '../../../shared/types'
+  import { t } from '../lib/i18n.svelte'
   import Icon from './Icon.svelte'
 
   let { s }: { s: Extract<OverlayState, { mode: 'find' }> } = $props()
@@ -33,7 +33,13 @@
   }
 
   const status = $derived(
-    !text ? '' : s.query !== text ? '' : s.total === 0 ? t('find.noMatches') : t('find.count', { active: s.active, total: s.total }),
+    !text
+      ? ''
+      : s.query !== text
+        ? ''
+        : s.total === 0
+          ? t('find.noMatches')
+          : t('find.count', { active: s.active, total: s.total }),
   )
 </script>
 

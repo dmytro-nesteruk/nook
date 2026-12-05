@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import type { UiState, Workspace } from '../../../shared/types'
+  import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import AddressBar from './AddressBar.svelte'
   import Downloads from './Downloads.svelte'

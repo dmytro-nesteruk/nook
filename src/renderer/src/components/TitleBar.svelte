@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import type { UiState } from '../../../shared/types'
+  import { t } from '../lib/i18n.svelte'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 

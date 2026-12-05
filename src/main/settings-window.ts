@@ -3,8 +3,8 @@
 import { join } from 'node:path'
 import { BrowserWindow } from 'electron'
 import type { WebContents } from 'electron'
-import { tr } from './i18n'
 import type { SettingsSection, SettingsState } from '../shared/types'
+import { tr } from './i18n'
 
 const BG = '#1b1a20'
 
@@ -82,7 +82,11 @@ export class SettingsWindow {
   /** Sends the current settings to the window (if it's open). */
   push(): void {
     if (!this.win || this.win.isDestroyed()) return
-    this.win.webContents.send('settings', { ...this.state(), section: this.section, openSeq: this.openSeq } satisfies SettingsState)
+    this.win.webContents.send('settings', {
+      ...this.state(),
+      section: this.section,
+      openSeq: this.openSeq,
+    } satisfies SettingsState)
   }
 
   close(): void {

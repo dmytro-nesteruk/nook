@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import type { Tab } from '../../../shared/types'
   import { firstGrapheme, prettyUrl } from '../lib/format'
+  import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 

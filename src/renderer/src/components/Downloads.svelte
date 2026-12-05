@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import type { DownloadInfo } from '../../../shared/types'
   import { formatBytes } from '../lib/format'
+  import { t } from '../lib/i18n.svelte'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
@@ -22,7 +22,9 @@
       case 'interrupted':
         return t('dl.interrupted')
       default:
-        return d.total ? t('dl.progress', { received: formatBytes(d.received), total: formatBytes(d.total) }) : formatBytes(d.received)
+        return d.total
+          ? t('dl.progress', { received: formatBytes(d.received), total: formatBytes(d.total) })
+          : formatBytes(d.received)
     }
   }
 
@@ -42,7 +44,11 @@
     </button>
   </header>
   {#each shown as d (d.id)}
-    <div class="item" class:done={d.state === 'completed'} class:failed={d.state === 'cancelled' || d.state === 'interrupted'}>
+    <div
+      class="item"
+      class:done={d.state === 'completed'}
+      class:failed={d.state === 'cancelled' || d.state === 'interrupted'}
+    >
       <button
         class="main"
         title={d.state === 'completed' ? t('dl.open', { name: d.filename }) : d.filename}
@@ -56,9 +62,13 @@
         </span>
       </button>
       {#if d.state === 'progressing'}
-        <button class="icon" title={t('dl.cancel')} onclick={() => act(d, 'cancel')}><Icon name="close" size={13} /></button>
+        <button class="icon" title={t('dl.cancel')} onclick={() => act(d, 'cancel')}
+          ><Icon name="close" size={13} /></button
+        >
       {:else if d.state === 'completed'}
-        <button class="icon" title={t('dl.show')} onclick={() => act(d, 'show')}><Icon name="folder" size={13} /></button>
+        <button class="icon" title={t('dl.show')} onclick={() => act(d, 'show')}
+          ><Icon name="folder" size={13} /></button
+        >
       {/if}
       {#if d.state === 'progressing'}
         <div class="bar" class:unknown={!d.total}>

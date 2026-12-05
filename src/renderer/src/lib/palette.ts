@@ -53,7 +53,13 @@ export function buildItems(query: string, tabs: PaletteTab[], actions: PaletteAc
   const actionItem = (a: PaletteAction): PaletteItem => ({ kind: 'action', id: a.id, label: a.label, hint: a.hint })
 
   if (!q) {
-    return [...tabs.filter((t) => t.here).slice(0, IDLE_TABS).map(tabItem), ...actions.map(actionItem)]
+    return [
+      ...tabs
+        .filter((t) => t.here)
+        .slice(0, IDLE_TABS)
+        .map(tabItem),
+      ...actions.map(actionItem),
+    ]
   }
 
   const terms = q.toLowerCase().split(/\s+/)

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The "New version available" card above downloads. Nothing happens without "Update":
   // then Nook downloads the version and restarts into it (tabs and spaces are preserved).
-  import { t } from '../lib/i18n.svelte'
   import type { UpdateState } from '../../../shared/types'
+  import { t } from '../lib/i18n.svelte'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 

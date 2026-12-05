@@ -5,8 +5,8 @@
 import { join } from 'node:path'
 import { WebContentsView } from 'electron'
 import type { BaseWindow, Rectangle, WebContents } from 'electron'
-import { currentLang } from './i18n'
 import type { OverlayState } from '../shared/types'
+import { currentLang } from './i18n'
 
 export class Overlay {
   private readonly view: WebContentsView

@@ -21,11 +21,13 @@ export function cleanSplits(ws: Workspace): void {
   const usable = new Set(ws.tabs.filter((t) => !t.pinned).map((t) => t.id))
   const seen = new Set<string>()
   ws.splits = ws.splits.filter((split) => {
-    const keep = split.tabs.map((id, i) => ({ id, size: split.sizes[i] })).filter(({ id }) => {
-      if (!usable.has(id) || seen.has(id)) return false
-      seen.add(id)
-      return true
-    })
+    const keep = split.tabs
+      .map((id, i) => ({ id, size: split.sizes[i] }))
+      .filter(({ id }) => {
+        if (!usable.has(id) || seen.has(id)) return false
+        seen.add(id)
+        return true
+      })
     if (keep.length < 2) return false
     if (keep.length !== split.tabs.length) {
       split.tabs = keep.map((k) => k.id)

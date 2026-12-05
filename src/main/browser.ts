@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { BrowserWindow, Menu, WebContentsView, app, clipboard, dialog, session, shell } from 'electron'
 import type { ContextMenuParams, MenuItem, MenuItemConstructorOptions, Rectangle, Session, WebContents } from 'electron'
+import { type LangSetting, isLangSetting } from '../shared/i18n'
 import { COLORS, DNS_PROVIDERS, PERMISSION_KEYS, permissionName } from '../shared/types'
 import type {
   AddressMode,
@@ -25,26 +26,25 @@ import type {
   Workspace,
 } from '../shared/types'
 import { allowlistEntry, onBlocked, setAllowlist } from './adblock'
+import { defaultBrowserStatus, openDefaultAppsSettings } from './default-browser'
 import { applyDns } from './dns'
-import { buildAppMenu } from './menus'
-import { fetchFavicon } from './favicon'
-import { decide, isAlwaysAllowed, keysFor, originOf as permissionOrigin } from './permissions'
-import { errorPageScript } from './errorpage'
 import { Downloads } from './downloads'
+import { errorPageScript } from './errorpage'
+import { Extensions } from './extensions'
+import { fetchFavicon } from './favicon'
 import { Finder } from './find'
+import { HTTPS_TIMEOUT_MS, allowHttp, failNextRequest, wasUpgraded } from './https'
+import { currentLang, setLanguage, systemLang, tr } from './i18n'
+import { buildAppMenu } from './menus'
+import { MiniWindow } from './mini-window'
 import { Overlay } from './overlay'
 import { Palette } from './palette'
-import { SettingsWindow } from './settings-window'
-import { MiniWindow } from './mini-window'
-import { defaultBrowserStatus, openDefaultAppsSettings } from './default-browser'
-import { Extensions } from './extensions'
-import { Updater } from './updater'
-import { currentLang, setLanguage, systemLang, tr } from './i18n'
-import { isLangSetting, type LangSetting } from '../shared/i18n'
-import { SPLIT_MAX, cleanSplits, paneRects, resizeSplit, splitOf, splitWith, unsplitTab } from './split'
-import { allowHttp, failNextRequest, HTTPS_TIMEOUT_MS, wasUpgraded } from './https'
+import { decide, isAlwaysAllowed, keysFor, originOf as permissionOrigin } from './permissions'
 import { harden } from './privacy'
+import { SettingsWindow } from './settings-window'
+import { SPLIT_MAX, cleanSplits, paneRects, resizeSplit, splitOf, splitWith, unsplitTab } from './split'
 import * as store from './store'
+import { Updater } from './updater'
 import { isTabUrl, isWebUrl, searchUrl, toUrl } from './url'
 
 /** Sidebar width; must match the CSS in the UI. */
@@ -101,7 +101,17 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
     version: 1,
     activeWorkspaceId: id,
     sidebarHidden: false,
-    workspaces: [{ id, name: tr('ws.defaultName'), color: COLORS[0].value, activeTabId: null, tabs: [], permissions: {}, splits: [] }],
+    workspaces: [
+      {
+        id,
+        name: tr('ws.defaultName'),
+        color: COLORS[0].value,
+        activeTabId: null,
+        tabs: [],
+        permissions: {},
+        splits: [],
+      },
+    ],
     adblockAllowlist: [],
     dns: 'quad9',
     downloads: { ask: false, dir: null },
@@ -179,7 +189,11 @@ function sanitize(raw: Json): PersistedState {
             const sizes = Array.isArray(s.sizes) ? s.sizes : []
             const valid = sizes.length === s.tabs.length && sizes.every((x: unknown) => typeof x === 'number' && x > 0)
             const sum = valid ? sizes.reduce((a: number, x: number) => a + x, 0) : 0
-            return { id: s.id, tabs: s.tabs, sizes: valid ? sizes.map((x: number) => x / sum) : s.tabs.map(() => 1 / s.tabs.length) }
+            return {
+              id: s.id,
+              tabs: s.tabs,
+              sizes: valid ? sizes.map((x: number) => x / sum) : s.tabs.map(() => 1 / s.tabs.length),
+            }
           })
       : []
   })
@@ -191,7 +205,9 @@ function sanitize(raw: Json): PersistedState {
   const validBounds = b && [b.x, b.y, b.width, b.height].every((n) => Number.isFinite(n))
   return {
     version: 1,
-    activeWorkspaceId: workspaces.some((w) => w.id === raw.activeWorkspaceId) ? raw.activeWorkspaceId : workspaces[0].id,
+    activeWorkspaceId: workspaces.some((w) => w.id === raw.activeWorkspaceId)
+      ? raw.activeWorkspaceId
+      : workspaces[0].id,
     sidebarHidden: !!raw.sidebarHidden,
     workspaces,
     adblockAllowlist: Array.isArray(raw.adblockAllowlist) ? raw.adblockAllowlist.filter(isStr) : [],
@@ -477,7 +493,10 @@ export class Browser {
     this.palette.close()
     if (kind === 'tab') this.activateTab(id)
     else if (kind === 'open') this.newTab(id)
-    else this.paletteActions().find((a) => a.id === id)?.run()
+    else
+      this.paletteActions()
+        .find((a) => a.id === id)
+        ?.run()
   }
 
   /**
@@ -504,16 +523,29 @@ export class Browser {
         add('split-new', tr('palette.splitNew'), () => this.newTabBeside(ws, tab), undefined, tr('palette.split.kw'))
       }
       if (split) {
-        add('split-remove', tr('palette.splitRemove'), () => {
-          unsplitTab(ws, tab.id)
-          this.layout()
-          this.changed()
-        }, undefined, tr('palette.split.kw'))
-        add('split-dissolve', tr('palette.splitDissolve'), () => this.dissolveSplit(ws, split.id), undefined, tr('palette.split.kw'))
+        add(
+          'split-remove',
+          tr('palette.splitRemove'),
+          () => {
+            unsplitTab(ws, tab.id)
+            this.layout()
+            this.changed()
+          },
+          undefined,
+          tr('palette.split.kw'),
+        )
+        add(
+          'split-dissolve',
+          tr('palette.splitDissolve'),
+          () => this.dissolveSplit(ws, split.id),
+          undefined,
+          tr('palette.split.kw'),
+        )
       }
     }
     add('reopen-tab', tr('palette.reopenTab'), () => this.reopenClosed(), 'Ctrl+Shift+T')
-    if (ws.tabs.some((t) => !t.pinned)) add('clear-tabs', tr('palette.clearTabs'), () => this.clearTabs(), undefined, tr('palette.clearTabs.kw'))
+    if (ws.tabs.some((t) => !t.pinned))
+      add('clear-tabs', tr('palette.clearTabs'), () => this.clearTabs(), undefined, tr('palette.clearTabs.kw'))
     add(
       'toggle-sidebar',
       this.state.sidebarHidden ? tr('palette.showSidebar') : tr('palette.hideSidebar'),
@@ -522,16 +554,52 @@ export class Browser {
       tr('palette.sidebar.kw'),
     )
     add('settings', tr('palette.settings'), () => this.openSettings(), 'Ctrl+,', tr('palette.settings.kw'))
-    add('settings-privacy', tr('palette.settingsPrivacy'), () => this.openSettings('privacy'), undefined, tr('palette.settingsPrivacy.kw'))
-    add('settings-general', tr('palette.settingsGeneral'), () => this.openSettings('general'), undefined, tr('palette.settingsGeneral.kw'))
-    add('settings-extensions', tr('palette.settingsExtensions'), () => this.openSettings('extensions'), undefined, tr('palette.settingsExtensions.kw'))
-    add('settings-downloads', tr('palette.settingsDownloads'), () => this.openSettings('downloads'), undefined, tr('palette.settingsDownloads.kw'))
+    add(
+      'settings-privacy',
+      tr('palette.settingsPrivacy'),
+      () => this.openSettings('privacy'),
+      undefined,
+      tr('palette.settingsPrivacy.kw'),
+    )
+    add(
+      'settings-general',
+      tr('palette.settingsGeneral'),
+      () => this.openSettings('general'),
+      undefined,
+      tr('palette.settingsGeneral.kw'),
+    )
+    add(
+      'settings-extensions',
+      tr('palette.settingsExtensions'),
+      () => this.openSettings('extensions'),
+      undefined,
+      tr('palette.settingsExtensions.kw'),
+    )
+    add(
+      'settings-downloads',
+      tr('palette.settingsDownloads'),
+      () => this.openSettings('downloads'),
+      undefined,
+      tr('palette.settingsDownloads.kw'),
+    )
     add('mini', tr('palette.mini'), () => this.openMini(), 'Ctrl+Alt+N', tr('palette.mini.kw'))
     add('new-workspace', tr('palette.newSpace'), () => this.addWorkspace(), undefined, tr('palette.space.kw'))
-    add('temp-workspace', tr('palette.tempSpace'), () => this.addTempWorkspace(), 'Ctrl+Shift+N', tr('palette.tempSpace.kw'))
+    add(
+      'temp-workspace',
+      tr('palette.tempSpace'),
+      () => this.addTempWorkspace(),
+      'Ctrl+Shift+N',
+      tr('palette.tempSpace.kw'),
+    )
     this.state.workspaces.forEach((w, i) => {
       if (w.id === ws.id) return
-      add(`ws:${w.id}`, tr('palette.goToSpace', { name: w.name }), () => this.switchWorkspace(w.id), i < 9 ? `Ctrl+${i + 1}` : undefined, tr('palette.space.kw'))
+      add(
+        `ws:${w.id}`,
+        tr('palette.goToSpace', { name: w.name }),
+        () => this.switchWorkspace(w.id),
+        i < 9 ? `Ctrl+${i + 1}` : undefined,
+        tr('palette.space.kw'),
+      )
     })
     return actions
   }
@@ -621,9 +689,11 @@ export class Browser {
     const c = msg as Command
     // The overlay may only control find and the palette.
     if (this.overlay?.isSender(sender)) {
-      if (c.type === 'find' && isStr(c.text)) this.finder?.search(c.text, c.dir === 1 || c.dir === -1 ? c.dir : undefined)
+      if (c.type === 'find' && isStr(c.text))
+        this.finder?.search(c.text, c.dir === 1 || c.dir === -1 ? c.dir : undefined)
       else if (c.type === 'findClose') this.finder?.close()
-      else if (c.type === 'paletteRun' && isStr(c.id) && ['tab', 'action', 'open'].includes(c.kind)) this.runPalette(c.kind, c.id)
+      else if (c.type === 'paletteRun' && isStr(c.id) && ['tab', 'action', 'open'].includes(c.kind))
+        this.runPalette(c.kind, c.id)
       else if (c.type === 'paletteClose') this.palette?.close()
       return
     }
@@ -632,19 +702,33 @@ export class Browser {
     for (const mini of this.minis) if (mini.isSender(sender)) return mini.handle(c)
     if (sender !== this.win.webContents) return
     switch (c.type) {
-      case 'ready': return this.sendState()
-      case 'navigate': if (isStr(c.input)) this.navigate(c.input); return
-      case 'newTab': if (isStr(c.input)) this.newTab(c.input); return
-      case 'activateTab': if (isStr(c.tabId)) this.activateTab(c.tabId); return
-      case 'closeTab': if (isStr(c.tabId)) this.closeTab(c.tabId); return
-      case 'clearTabs': return this.clearTabs()
+      case 'ready':
+        return this.sendState()
+      case 'navigate':
+        if (isStr(c.input)) this.navigate(c.input)
+        return
+      case 'newTab':
+        if (isStr(c.input)) this.newTab(c.input)
+        return
+      case 'activateTab':
+        if (isStr(c.tabId)) this.activateTab(c.tabId)
+        return
+      case 'closeTab':
+        if (isStr(c.tabId)) this.closeTab(c.tabId)
+        return
+      case 'clearTabs':
+        return this.clearTabs()
       case 'moveTab':
         if (isStr(c.tabId) && typeof c.pinned === 'boolean' && Number.isInteger(c.index)) {
           this.moveTab(c.tabId, c.pinned, c.index)
         }
         return
-      case 'tabMenu': if (isStr(c.tabId)) this.tabMenu(c.tabId); return
-      case 'splitTab': if (isStr(c.tabId)) this.splitTab(c.tabId); return
+      case 'tabMenu':
+        if (isStr(c.tabId)) this.tabMenu(c.tabId)
+        return
+      case 'splitTab':
+        if (isStr(c.tabId)) this.splitTab(c.tabId)
+        return
       case 'resizeSplit': {
         const split = isStr(c.splitId) ? this.activeWs().splits.find((s) => s.id === c.splitId) : undefined
         if (split && resizeSplit(split, c.sizes)) {
@@ -653,34 +737,51 @@ export class Browser {
         }
         return
       }
-      case 'back': return this.back()
-      case 'forward': return this.forward()
-      case 'reload': return this.reload(false)
-      case 'switchWorkspace': if (isStr(c.id)) this.switchWorkspace(c.id); return
-      case 'addWorkspace': return c.temporary ? this.addTempWorkspace() : this.addWorkspace()
-      case 'renameWorkspace': if (isStr(c.id) && isStr(c.name)) this.renameWorkspace(c.id, c.name); return
-      case 'workspaceMenu': if (isStr(c.id)) this.workspaceMenu(c.id); return
-      case 'shieldMenu': return this.shieldMenu()
+      case 'back':
+        return this.back()
+      case 'forward':
+        return this.forward()
+      case 'reload':
+        return this.reload(false)
+      case 'switchWorkspace':
+        if (isStr(c.id)) this.switchWorkspace(c.id)
+        return
+      case 'addWorkspace':
+        return c.temporary ? this.addTempWorkspace() : this.addWorkspace()
+      case 'renameWorkspace':
+        if (isStr(c.id) && isStr(c.name)) this.renameWorkspace(c.id, c.name)
+        return
+      case 'workspaceMenu':
+        if (isStr(c.id)) this.workspaceMenu(c.id)
+        return
+      case 'shieldMenu':
+        return this.shieldMenu()
       case 'download':
         if (isStr(c.id) && ['open', 'show', 'cancel'].includes(c.action)) this.downloads.run(c.id, c.action)
         return
-      case 'downloadsClear': return this.downloads.clear()
-      case 'updateInstall': return this.updater.install()
-      case 'updateDismiss': return this.updater.dismiss()
+      case 'downloadsClear':
+        return this.downloads.clear()
+      case 'updateInstall':
+        return this.updater.install()
+      case 'updateDismiss':
+        return this.updater.dismiss()
       case 'openSettings':
-        return this.openSettings(['general', 'privacy', 'downloads', 'extensions'].includes(c.section ?? '') ? c.section : undefined)
+        return this.openSettings(
+          ['general', 'privacy', 'downloads', 'extensions'].includes(c.section ?? '') ? c.section : undefined,
+        )
       case 'permissionDecision':
         if (isStr(c.id) && typeof c.allow === 'boolean') this.resolvePrompt(c.id, c.allow, !!c.remember)
         return
-      case 'toggleSidebar': return this.toggleSidebar()
-      case 'peek': return this.setPeek(!!c.on)
+      case 'toggleSidebar':
+        return this.toggleSidebar()
+      case 'peek':
+        return this.setPeek(!!c.on)
       case 'window':
         if (c.action === 'minimize') this.win.minimize()
         else if (c.action === 'maximize') {
           if (this.win.isMaximized()) this.win.unmaximize()
           else this.win.maximize()
-        }
-        else if (c.action === 'close') this.win.close()
+        } else if (c.action === 'close') this.win.close()
         return
     }
   }
@@ -780,7 +881,11 @@ export class Browser {
 
     wc.on('did-start-loading', () => setLoading(true))
     wc.on('did-stop-loading', () => setLoading(false))
-    wc.on('page-title-updated', (_e, title) => update((t) => { t.title = title }))
+    wc.on('page-title-updated', (_e, title) =>
+      update((t) => {
+        t.title = title
+      }),
+    )
     wc.on('did-navigate', (_e, url) =>
       update((t) => {
         stopHttpsTimer()
@@ -810,15 +915,23 @@ export class Browser {
       const httpsFailed = wasUpgraded(url) && ![-105, -106, -137].includes(code)
       if (rec) rec.httpFallbackHost = httpsFailed ? new URL(url).hostname : undefined
       // did-navigate doesn't fire on error, so the tab's URL is updated here.
-      update((t) => { t.url = url })
+      update((t) => {
+        t.url = url
+      })
       void wc.executeJavaScript(errorPageScript({ code, description, url, httpsFailed })).catch(() => {})
     })
     wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
-      if (isMainFrame) update((t) => { t.url = url })
+      if (isMainFrame)
+        update((t) => {
+          t.url = url
+        })
     })
     wc.on('page-favicon-updated', (_e, favicons) => {
       void fetchFavicon(wc.session, favicons[0]).then((icon) => {
-        if (icon) update((t) => { t.favicon = icon })
+        if (icon)
+          update((t) => {
+            t.favicon = icon
+          })
       })
     })
     wc.on('will-navigate', (e) => {
@@ -1606,18 +1719,33 @@ export class Browser {
   /** Settings window commands: only settings changes. */
   private handleSettings(c: Command): void {
     switch (c.type) {
-      case 'settingsReady': return this.settingsWin.push()
-      case 'makeDefaultBrowser': return openDefaultAppsSettings()
-      case 'updateCheck': return this.updater.check()
-      case 'updateInstall': return this.updater.install()
-      case 'removeExtension': if (isStr(c.id)) void this.removeExtension(c.id); return
-      case 'openWebStore': return this.openWebStore()
-      case 'setDns': if (DNS_PROVIDERS.includes(c.provider)) this.setDns(c.provider); return
-      case 'setLanguage': if (isLangSetting(c.language)) this.setLanguage(c.language); return
-      case 'setDownloadsAsk': return this.setDownloads({ ask: !!c.ask })
-      case 'chooseDownloadsDir': return void this.chooseDownloadsDir()
-      case 'resetDownloadsDir': return this.setDownloads({ dir: null })
-      case 'closeSettings': return this.settingsWin.close()
+      case 'settingsReady':
+        return this.settingsWin.push()
+      case 'makeDefaultBrowser':
+        return openDefaultAppsSettings()
+      case 'updateCheck':
+        return this.updater.check()
+      case 'updateInstall':
+        return this.updater.install()
+      case 'removeExtension':
+        if (isStr(c.id)) void this.removeExtension(c.id)
+        return
+      case 'openWebStore':
+        return this.openWebStore()
+      case 'setDns':
+        if (DNS_PROVIDERS.includes(c.provider)) this.setDns(c.provider)
+        return
+      case 'setLanguage':
+        if (isLangSetting(c.language)) this.setLanguage(c.language)
+        return
+      case 'setDownloadsAsk':
+        return this.setDownloads({ ask: !!c.ask })
+      case 'chooseDownloadsDir':
+        return void this.chooseDownloadsDir()
+      case 'resetDownloadsDir':
+        return this.setDownloads({ dir: null })
+      case 'closeSettings':
+        return this.settingsWin.close()
     }
   }
   /** Adds a site to exceptions or removes it, and reloads its tabs in the active space. */
@@ -1681,7 +1809,10 @@ export class Browser {
       others.length
         ? {
             label: tr('tab.moveToSpace'),
-            submenu: others.map((o) => ({ label: menuLabel(o.name), click: () => this.moveTabToWorkspace(tab.id, o.id) })),
+            submenu: others.map((o) => ({
+              label: menuLabel(o.name),
+              click: () => this.moveTabToWorkspace(tab.id, o.id),
+            })),
           }
         : { label: tr('tab.moveToSpace'), enabled: false },
       { type: 'separator' },
@@ -1740,7 +1871,10 @@ export class Browser {
     const items: (MenuItemConstructorOptions | MenuItem)[] = []
     if (p.linkURL && isWebUrl(p.linkURL)) {
       items.push(
-        { label: tr('page.openLinkNewTab'), click: () => this.openTab(ws, p.linkURL, { activate: false, after: tabId }) },
+        {
+          label: tr('page.openLinkNewTab'),
+          click: () => this.openTab(ws, p.linkURL, { activate: false, after: tabId }),
+        },
         { label: tr('page.copyLinkAddress'), click: () => clipboard.writeText(p.linkURL) },
         { label: tr('page.saveLink'), click: () => wc.downloadURL(p.linkURL) },
         { type: 'separator' },
@@ -1767,7 +1901,10 @@ export class Browser {
       const short = selection.length > 30 ? selection.slice(0, 30) + '…' : selection
       items.push(
         { label: tr('edit.copy'), role: 'copy' },
-        { label: menuLabel(tr('page.search', { text: short })), click: () => this.openTab(ws, searchUrl(selection.slice(0, 500)), { after: tabId }) },
+        {
+          label: menuLabel(tr('page.search', { text: short })),
+          click: () => this.openTab(ws, searchUrl(selection.slice(0, 500)), { after: tabId }),
+        },
         { type: 'separator' },
       )
     }
@@ -1776,7 +1913,11 @@ export class Browser {
     if (fromExtensions.length) items.push(...fromExtensions, { type: 'separator' })
     items.push(
       { label: tr('nav.back'), enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
-      { label: tr('nav.forward'), enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
+      {
+        label: tr('nav.forward'),
+        enabled: wc.navigationHistory.canGoForward(),
+        click: () => wc.navigationHistory.goForward(),
+      },
       { label: tr('nav.reload'), click: () => wc.reload() },
       { type: 'separator' },
       { label: tr('page.inspect'), click: () => wc.inspectElement(p.x, p.y) },

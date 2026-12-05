@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
   import type { Split, Tab, UiState, Workspace } from '../../../shared/types'
+  import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import SplitItem from './SplitItem.svelte'
   import TabItem from './TabItem.svelte'

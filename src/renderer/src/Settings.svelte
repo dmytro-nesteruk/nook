@@ -1,8 +1,14 @@
 <script lang="ts">
-  import { currentLang, setLang, t } from './lib/i18n.svelte'
-  import { DNS_NAMES, DNS_PROVIDERS, type DnsProvider, type SettingsSection, type SettingsState } from '../../shared/types'
   import { LANG_NAMES, type LangSetting, type MessageKey } from '../../shared/i18n'
+  import {
+    DNS_NAMES,
+    DNS_PROVIDERS,
+    type DnsProvider,
+    type SettingsSection,
+    type SettingsState,
+  } from '../../shared/types'
   import Icon from './components/Icon.svelte'
+  import { currentLang, setLang, t } from './lib/i18n.svelte'
 
   let s = $state<SettingsState | null>(null)
   let section = $state<SettingsSection>('general')
@@ -130,7 +136,9 @@
                 {:else if s.update.status === 'checking'}
                   {t('update.checking')}
                 {:else if s.update.status === 'latest'}
-                  {s.update.checkedAt ? t('update.latestAt', { time: checkedAt(s.update.checkedAt) }) : t('update.latest')}
+                  {s.update.checkedAt
+                    ? t('update.latestAt', { time: checkedAt(s.update.checkedAt) })
+                    : t('update.latest')}
                 {:else if s.update.status === 'available'}
                   {t('update.available', { version: s.update.version ?? '' })}
                 {:else if s.update.status === 'downloading'}
@@ -146,10 +154,14 @@
               {#if s.update.status !== 'unsupported' && s.update.status !== 'unconfigured'}
                 <span class="buttons">
                   {#if s.update.status === 'available' || (s.update.status === 'error' && s.update.version)}
-                    <button onclick={() => cmd({ type: 'updateInstall' })}>{t('update.installTo', { version: s.update.version ?? '' })}</button>
+                    <button onclick={() => cmd({ type: 'updateInstall' })}
+                      >{t('update.installTo', { version: s.update.version ?? '' })}</button
+                    >
                   {/if}
                   <button
-                    disabled={s.update.status === 'checking' || s.update.status === 'downloading' || s.update.status === 'ready'}
+                    disabled={s.update.status === 'checking' ||
+                      s.update.status === 'downloading' ||
+                      s.update.status === 'ready'}
                     onclick={() => cmd({ type: 'updateCheck' })}>{t('update.checkNow')}</button
                   >
                 </span>
@@ -163,13 +175,17 @@
         <div class="options">
           {#each s.extensions as ext (ext.id)}
             <div class="option ext">
-              {#if ext.icon}<img src={ext.icon} alt="" width="32" height="32" />{:else}<span class="noicon"><Icon name="puzzle" size={18} /></span>{/if}
+              {#if ext.icon}<img src={ext.icon} alt="" width="32" height="32" />{:else}<span class="noicon"
+                  ><Icon name="puzzle" size={18} /></span
+                >{/if}
               <span class="grow">
                 <span class="title">{ext.name} <span class="version">{ext.version}</span></span>
                 {#if ext.description}<span class="hint">{ext.description}</span>{/if}
               </span>
               <span class="buttons top">
-                <button class="link" onclick={() => cmd({ type: 'removeExtension', id: ext.id })}>{t('extSettings.remove')}</button>
+                <button class="link" onclick={() => cmd({ type: 'removeExtension', id: ext.id })}
+                  >{t('extSettings.remove')}</button
+                >
               </span>
             </div>
           {:else}
