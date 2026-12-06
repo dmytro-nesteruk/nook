@@ -6,6 +6,7 @@
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
+  import SitePanel from './SitePanel.svelte'
 
   let { s, tab }: { s: UiState; tab: Tab | null } = $props()
 
@@ -13,11 +14,24 @@
   let mode = $state<AddressMode>('edit')
   let focused = $state(false)
   let draft = $state('')
+  /** The site panel (the button beside the shield). */
+  let panel = $state(false)
 
   // Show the shield only for regular sites and only when the field is not being edited.
   const showShield = $derived(!focused && !!tab && /^https?:/i.test(tab.url))
   const blockedCount = $derived(tab ? (s.runtime.blocked[tab.id] ?? 0) : 0)
   const blockedLabel = $derived(blockedCount > 999 ? `${Math.floor(blockedCount / 1000)}k` : String(blockedCount))
+
+  // Another tab or the field being edited: the panel belongs to the page it was opened for.
+  // (By the id: every state update brings a new tab object, the same tab.)
+  const tabId = $derived(tab?.id)
+  $effect(() => {
+    void tabId
+    panel = false
+  })
+  $effect(() => {
+    if (!showShield) panel = false
+  })
 
   // When the field is not focused, show only the domain; when focused, the full address or the typed text.
   const shown = $derived(focused ? draft : tab && tab.url !== 'about:blank' ? prettyUrl(tab.url) : '')
@@ -80,6 +94,19 @@
       <Icon name={s.runtime.adblockOff ? 'shieldOff' : 'shield'} size={14} />
       {#if !s.runtime.adblockOff && blockedCount > 0}<span>{blockedLabel}</span>{/if}
     </button>
+    <button
+      class="site-button"
+      class:open={panel}
+      title={t('site.controls')}
+      aria-label={t('site.controls')}
+      aria-expanded={panel}
+      onclick={() => (panel = !panel)}
+    >
+      <Icon name="siteControls" size={14} />
+    </button>
+  {/if}
+  {#if panel && tab && showShield}
+    <SitePanel {s} {tab} onclose={() => (panel = false)} />
   {/if}
 </div>
 
@@ -92,7 +119,7 @@
   .shield {
     position: absolute;
     top: 5px;
-    right: 5px;
+    right: 31px;
     height: 24px;
     min-width: 24px;
     padding: 0 6px;
@@ -108,8 +135,30 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .shield:hover {
+  .shield:hover,
+  .site-button:hover,
+  .site-button.open {
     background: var(--hover);
+  }
+
+  .site-button {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--fg-muted);
+  }
+
+  .site-button:hover,
+  .site-button.open {
+    color: inherit;
   }
 
   .shield.off {
@@ -119,7 +168,7 @@
   input {
     width: 100%;
     height: 34px;
-    padding: 0 60px 0 12px;
+    padding: 0 86px 0 12px;
     border: 1px solid transparent;
     border-radius: 9px;
     background: rgba(255, 255, 255, 0.08);

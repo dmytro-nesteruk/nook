@@ -339,6 +339,10 @@ export interface DownloadInfo {
 }
 
 /** Commands from the UI to the main process. */
+/** What the site panel (AddressBar.svelte, the button beside the shield) can do with the active tab. */
+export const SITE_ACTIONS = ['pin', 'screenshot', 'copyLink', 'find', 'protection', 'more'] as const
+export type SiteAction = (typeof SITE_ACTIONS)[number]
+
 export type Command =
   | { type: 'ready' }
   | { type: 'navigate'; input: string }
@@ -385,6 +389,8 @@ export type Command =
     }
   | { type: 'workspaceMenu'; id: string }
   | { type: 'shieldMenu' }
+  /** The site panel (the button beside the shield) acts on the active tab. */
+  | { type: 'siteAction'; action: SiteAction }
   | { type: 'permissionDecision'; id: string; allow: boolean; remember: boolean }
   | { type: 'toggleSidebar' }
   | { type: 'peek'; on: boolean }

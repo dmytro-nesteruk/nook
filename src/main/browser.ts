@@ -43,6 +43,7 @@ import {
   SIDEBAR_MIN,
   SIDEBAR_SLIDE_MS,
   SIDEBAR_WIDTH,
+  SITE_ACTIONS,
   TINT_DEFAULT,
   TINT_MAX,
   TINT_MIN,
@@ -67,6 +68,7 @@ import type {
   Protections,
   SettingsSection,
   SettingsState,
+  SiteAction,
   SitePermissions,
   Split,
   Tab,
@@ -1064,6 +1066,9 @@ export class Browser {
         return
       case 'shieldMenu':
         return this.shieldMenu()
+      case 'siteAction':
+        if ((SITE_ACTIONS as readonly unknown[]).includes(c.action)) this.siteAction(c.action)
+        return
       case 'download':
         if (isStr(c.id) && ['open', 'show', 'cancel'].includes(c.action)) this.downloads.run(c.id, c.action)
         return
@@ -2051,6 +2056,33 @@ export class Browser {
       this.blockedFlush = undefined
       this.changed(false)
     }, BLOCKED_FLUSH_MS)
+  }
+
+  /** The site panel's buttons (AddressBar.svelte): all act on the active tab. */
+  private siteAction(action: SiteAction): void {
+    const ws = this.activeWs()
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    if (!tab) return
+    switch (action) {
+      case 'pin':
+        return this.togglePin(tab.id)
+      case 'copyLink':
+        return void clipboard.writeText(tab.url)
+      case 'find':
+        return this.openFind()
+      case 'more':
+        return this.shieldMenu()
+      case 'protection': {
+        const site = allowlistEntry(tab.url) ?? siteOf(tab.url)
+        if (site) this.toggleAdblock(site)
+        return
+      }
+      case 'screenshot':
+        return this.popup([
+          { label: tr('menu.shotVisible'), click: () => void this.screenshot('visible') },
+          { label: tr('menu.shotFull'), click: () => void this.screenshot('full') },
+        ])
+    }
   }
 
   private shieldMenu(): void {
