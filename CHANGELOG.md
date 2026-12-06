@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/dmytro-nesteruk/nook/compare/v0.6.0...v0.7.0) (2026-12-06)
+
+### Features
+
+* **privacy:** block third-party cookies ([840dd24](https://github.com/dmytro-nesteruk/nook/commit/840dd24bf3ca09dac19f0905485989873a1be08b))
+* **privacy:** fingerprinting protection and hidden device details ([d3b1339](https://github.com/dmytro-nesteruk/nook/commit/d3b1339e232ee0d4252cb6144322222baa6c778c))
+* **privacy:** tracking protection settings and clean links ([c36a6ab](https://github.com/dmytro-nesteruk/nook/commit/c36a6ab907f60a99877f029f230b402b6dfa151d))
+
 ## [0.6.0](https://github.com/dmytro-nesteruk/nook/compare/v0.5.0...v0.6.0) (2026-12-05)
 
 ### Features
