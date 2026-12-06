@@ -4,7 +4,14 @@
   // the sidebar under the address bar: the page lies on top of the UI, the panel can't go past the sidebar.
   import { onMount } from 'svelte'
 
-  import type { SiteAction, Tab, UiState } from '../../../shared/types'
+  import {
+    PERMISSION_KEYS,
+    type PermissionKey,
+    type SiteAction,
+    type Tab,
+    type UiState,
+    permissionName,
+  } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
   import { popIn, popOut } from '../lib/pop'
   import { cmd } from '../lib/state.svelte'
@@ -30,6 +37,25 @@
     if (close) onclose()
   }
 
+  /** The usual permissions always; the rarer ones once the site has asked for them. */
+  const USUAL: PermissionKey[] = ['camera', 'microphone', 'geolocation', 'notifications']
+  const PERM_ICON: Record<PermissionKey, IconName> = {
+    camera: 'camera',
+    microphone: 'mic',
+    geolocation: 'location',
+    notifications: 'bell',
+    'clipboard-read': 'clipboard',
+    midi: 'music',
+  }
+  const perms = $derived(s.runtime.site?.permissions ?? {})
+  const permKeys = $derived(PERMISSION_KEYS.filter((k) => USUAL.includes(k) || perms[k]))
+
+  /** Ask → allowed → blocked → ask. */
+  function cycle(key: PermissionKey): void {
+    const now = perms[key]
+    cmd({ type: 'setPermission', key, value: now === undefined ? 'allow' : now === 'allow' ? 'deny' : null })
+  }
+
   const actions: { action: SiteAction; icon: IconName; label: () => string }[] = [
     { action: 'pin', icon: 'pin', label: () => t(tab.pinned ? 'site.unpin' : 'site.pin') },
     { action: 'screenshot', icon: 'photo', label: () => t('site.screenshot') },
@@ -49,7 +75,7 @@
     root?.focus()
     // Closes on a click elsewhere in the sidebar, and when focus goes to the page (a click on it).
     const onDown = (e: PointerEvent): void => {
-      if (!root?.contains(e.target as Node) && !(e.target as Element).closest?.('.site-button')) onclose()
+      if (!root?.contains(e.target as Node) && !(e.target as Element).closest?.('[data-site-toggle]')) onclose()
     }
     window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('blur', onclose)
@@ -104,14 +130,26 @@
     </span>
   </button>
 
+  {#if s.runtime.site}
+    <div class="heading">{t('site.permissions')}</div>
+    <div class="perms">
+      {#each permKeys as key (key)}
+        {@const state = perms[key] ?? 'ask'}
+        {@const label = t('site.perm.change', { name: t(permissionName(key)), state: t(`site.perm.${state}`) })}
+        <button class="perm" title={label} aria-label={label} onclick={() => cycle(key)}>
+          <Icon name={PERM_ICON[key]} size={15} />
+          <span class="pname">{t(permissionName(key))}</span>
+          <span class="pill {state}">{t(`site.perm.${state}`)}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+
   <div class="footer">
     <span class="conn" class:insecure={!secure}>
       <Icon name={secure ? 'lock' : 'lockOpen'} size={13} />
       {t(secure ? 'site.secure' : 'site.insecure')}
     </span>
-    <button class="more" title={t('site.more')} aria-label={t('site.more')} onclick={() => run('more')}>
-      <Icon name="more" size={16} />
-    </button>
   </div>
 </div>
 
@@ -242,16 +280,51 @@
     color: #f0a35e;
   }
 
-  .more {
-    width: 30px;
-    height: 26px;
+  .perms {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 6px;
+    flex-direction: column;
   }
 
-  .more:hover {
+  .perm {
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 6px 0 10px;
+    border-radius: 7px;
+    color: var(--fg-muted);
+  }
+
+  .perm:hover {
     background: var(--hover);
+    color: inherit;
+  }
+
+  .pname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+    color: var(--fg);
+  }
+
+  .pill {
+    flex: none;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  .pill.allow {
+    background: rgba(94, 200, 130, 0.18);
+    color: #8fe0a8;
+  }
+
+  .pill.deny {
+    background: rgba(240, 110, 100, 0.16);
+    color: #f29a90;
   }
 </style>

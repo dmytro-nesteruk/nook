@@ -49,7 +49,6 @@ import {
   TINT_MAX,
   TINT_MIN,
   isHexColor,
-  permissionName,
 } from '../shared/types'
 import type {
   AddressMode,
@@ -1010,6 +1009,10 @@ export class Browser {
         maximized: win.isMaximized(),
         blocked: Object.fromEntries([...this.blocked].map(([id, urls]) => [id, urls.size])),
         adblockOff: !!activeTab && allowlistEntry(activeTab.url) !== null,
+        site: (() => {
+          const origin = permissionOrigin(activeTab?.url)
+          return origin ? { origin, permissions: this.profileOf(ws).permissions[origin] ?? {} } : null
+        })(),
         panes: (() => {
           const panes = this.visiblePanes(win)
           return panes.size > 1 ? [...panes].map(([tabId, r]) => ({ tabId, ...r })) : []
@@ -1128,8 +1131,10 @@ export class Browser {
       case 'workspaceMenu':
         if (isStr(c.id)) this.workspaceMenu(c.id)
         return
-      case 'shieldMenu':
-        return this.shieldMenu()
+      case 'setPermission':
+        if (PERMISSION_KEYS.includes(c.key) && (c.value === 'allow' || c.value === 'deny' || c.value === null))
+          this.setPermission(c.key, c.value)
+        return
       case 'siteAction':
         if ((SITE_ACTIONS as readonly unknown[]).includes(c.action)) this.siteAction(c.action)
         return
@@ -2135,8 +2140,6 @@ export class Browser {
         return void clipboard.writeText(tab.url)
       case 'find':
         return this.openFind()
-      case 'more':
-        return this.shieldMenu()
       case 'protection': {
         const site = allowlistEntry(tab.url) ?? siteOf(tab.url)
         if (site) this.toggleAdblock(site)
@@ -2147,57 +2150,19 @@ export class Browser {
     }
   }
 
-  private shieldMenu(): void {
+  /** The site panel's permissions: a decision for the active tab's site in its space's profile. */
+  private setPermission(key: PermissionKey, value: 'allow' | 'deny' | null): void {
     const ws = this.activeWs()
     const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
-    const site = tab && siteOf(tab.url)
-    if (!tab || !site) return
-    const entry = allowlistEntry(tab.url)
-    const count = this.blocked.get(tab.id)?.size ?? 0
-    const items: MenuItemConstructorOptions[] = [
-      {
-        label: menuLabel(entry ? tr('shield.off', { site: entry }) : tr('shield.count', { count })),
-        enabled: false,
-      },
-      entry
-        ? { label: tr('shield.enable'), click: () => this.toggleAdblock(entry) }
-        : { label: menuLabel(tr('shield.disable', { site })), click: () => this.toggleAdblock(site) },
-    ]
-    // Saved site permissions in this space's profile; a click resets the decision (the site will ask again).
+    const origin = permissionOrigin(tab?.url)
+    if (!tab || !origin) return
     const profile = this.profileOf(ws)
-    const origin = permissionOrigin(tab.url)
-    const saved = origin ? profile.permissions[origin] : undefined
-    const keys = saved ? (Object.keys(saved) as PermissionKey[]) : []
-    if (origin && keys.length) {
-      items.push(
-        { type: 'separator' },
-        { label: tr('shield.permissions'), enabled: false },
-        ...keys.map((key) => {
-          const state = tr(saved?.[key] === 'allow' ? 'shield.allowed' : 'shield.denied')
-          return {
-            label: tr('shield.permission', { name: tr(permissionName(key)), state }),
-            click: () => this.resetPermission(profile, origin, key),
-          }
-        }),
-      )
-    }
-
-    // Electron shows undecided permissions to sites as 'denied', so sites rarely request notifications
-    // on their own. That's why they can be allowed manually (like in Chrome's site settings).
-    if (origin && !saved?.notifications) {
-      items.push(
-        { type: 'separator' },
-        {
-          label: tr('shield.allowNotifications'),
-          click: () => {
-            ;(profile.permissions[origin] ??= {}).notifications = 'allow'
-            this.changed()
-            this.views.get(tab.id)?.view.webContents.reload()
-          },
-        },
-      )
-    }
-    this.popup(items)
+    if (value === null) return this.resetPermission(profile, origin, key)
+    ;(profile.permissions[origin] ??= {})[key] = value
+    this.changed()
+    // Electron shows undecided notifications to sites as denied, so a site asks again only after a
+    // reload (camera, microphone, location are asked for each time anyway).
+    if (key === 'notifications') this.views.get(tab.id)?.view.webContents.reload()
   }
 
   // ---------- Settings ----------

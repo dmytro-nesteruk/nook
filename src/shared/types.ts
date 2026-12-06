@@ -236,6 +236,8 @@ export interface UiState {
     blocked: Record<string, number>
     /** Blocking is disabled for the active tab's site */
     adblockOff: boolean
+    /** The active tab's site and its saved permissions in the space's profile (the site panel); null: not a site. */
+    site: { origin: string; permissions: SitePermissions } | null
     /** Split view panes of the active tab (empty means no split view). */
     panes: PaneRect[]
   }
@@ -340,7 +342,7 @@ export interface DownloadInfo {
 
 /** Commands from the UI to the main process. */
 /** What the site panel (AddressBar.svelte, the button beside the shield) can do with the active tab. */
-export const SITE_ACTIONS = ['pin', 'screenshot', 'copyLink', 'find', 'protection', 'more'] as const
+export const SITE_ACTIONS = ['pin', 'screenshot', 'copyLink', 'find', 'protection'] as const
 export type SiteAction = (typeof SITE_ACTIONS)[number]
 
 export type Command =
@@ -388,9 +390,10 @@ export type Command =
       frost: boolean
     }
   | { type: 'workspaceMenu'; id: string }
-  | { type: 'shieldMenu' }
   /** The site panel (the button beside the shield) acts on the active tab. */
   | { type: 'siteAction'; action: SiteAction }
+  /** A site permission of the active tab, set in the site panel; null: no decision (the site will ask). */
+  | { type: 'setPermission'; key: PermissionKey; value: 'allow' | 'deny' | null }
   | { type: 'permissionDecision'; id: string; allow: boolean; remember: boolean }
   | { type: 'toggleSidebar' }
   | { type: 'peek'; on: boolean }

@@ -87,15 +87,17 @@
   {#if showShield}
     <button
       class="shield"
+      data-site-toggle
       class:off={s.runtime.adblockOff}
       title={s.runtime.adblockOff ? t('address.adblockOff') : t('address.blocked', { count: blockedCount })}
-      onclick={() => cmd({ type: 'shieldMenu' })}
+      onclick={() => (panel = !panel)}
     >
       <Icon name={s.runtime.adblockOff ? 'shieldOff' : 'shield'} size={14} />
       {#if !s.runtime.adblockOff && blockedCount > 0}<span>{blockedLabel}</span>{/if}
     </button>
     <button
       class="site-button"
+      data-site-toggle
       class:open={panel}
       title={t('site.controls')}
       aria-label={t('site.controls')}

@@ -196,15 +196,6 @@ export const en = {
     '{access}\n\nThe extension will appear in every space except temporary ones. Its data (sign-ins, settings) is kept separately in each space.',
 
   // Shield menu: blocking and site permissions
-  'shield.off': 'Protection is off on {site}',
-  'shield.count': 'Blocked on this page: {count}',
-  'shield.enable': 'Turn on protection for this site',
-  'shield.disable': 'Turn off protection on {site}',
-  'shield.permissions': 'Permissions (click to reset)',
-  'shield.permission': '{name}: {state}',
-  'shield.allowed': 'allowed',
-  'shield.denied': 'blocked',
-  'shield.allowNotifications': 'Allow notifications from this site',
   'capture.hint': 'Drag to take an area',
   'capture.visible': 'Visible part',
   'capture.full': 'Whole page',
@@ -224,9 +215,13 @@ export const en = {
   'site.protection': 'Tracking protection',
   'site.protectionOn': 'On · blocked: {count}',
   'site.protectionOff': 'Off on {site}',
+  'site.permissions': 'Permissions',
+  'site.perm.ask': 'Ask',
+  'site.perm.allow': 'Allowed',
+  'site.perm.deny': 'Blocked',
+  'site.perm.change': '{name}: {state}. Click to change',
   'site.secure': 'Secure',
   'site.insecure': 'Not secure',
-  'site.more': 'More: permissions',
 
   // Permission requests, completing “example.com wants to …”
   'perm.camera': 'use your camera',
