@@ -522,4 +522,11 @@ export const FRAME_PROTECTION = 'nook:frame-protection'
 export interface FrameProtection {
   /** Another site's frame: its scripts get no cookies. */
   blockCookies: boolean
+  /** The detailed client hints (navigator.userAgentData) come back empty. */
+  hideHints: boolean
+  /**
+   * Fingerprinting protection: the seed of this site's noise (the same within a site, profile and launch
+   * of Nook, different across them), or null when off.
+   */
+  noiseSeed: number | null
 }

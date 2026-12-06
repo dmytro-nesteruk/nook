@@ -1,8 +1,10 @@
 // Tracking protections beyond ad blocking (types.ts, PROTECTIONS): each can be turned off in settings,
 // and a site in the shield's exceptions (adblock.ts, the allowlist) has them all off, the way one
 // switch turns a site's protection off in Brave. privacy.ts calls the network stages from here.
+import { createHmac, randomBytes } from 'node:crypto'
+
 import { Request } from '@ghostery/adblocker-electron'
-import { ipcMain } from 'electron'
+import { type Session, ipcMain } from 'electron'
 
 import {
   FRAME_PROTECTION,
@@ -12,6 +14,7 @@ import {
   type Protections,
 } from '../shared/types'
 import { allowlistEntry } from './adblock'
+import { isGoogleSignIn } from './google-signin'
 
 let current: Protections = { ...PROTECTIONS_DEFAULT }
 
@@ -159,10 +162,32 @@ export function dropThirdPartySetCookie(
 
 // ---------- In pages (preload/protect.ts) ----------
 
-/** What applies to a frame: frameUrl inside the tab's page topUrl. */
-export function frameProtection(frameUrl: string, topUrl: string): FrameProtection {
+/** A random secret per session (profile) and launch: the noise seeds are made from it. */
+const secrets = new WeakMap<Session, Buffer>()
+
+/**
+ * The noise seed of a site (its registrable domain, so all of a site's subdomains and frames agree) in
+ * a profile: stable for the site until Nook restarts, unrelated between sites, profiles and launches.
+ */
+function noiseSeed(ses: Session, topUrl: string): number {
+  let secret = secrets.get(ses)
+  if (!secret) secrets.set(ses, (secret = randomBytes(32)))
+  const r = Request.fromRawDetails({ url: topUrl })
+  return createHmac('sha256', secret)
+    .update(r.domain || r.hostname)
+    .digest()
+    .readUInt32LE(0)
+}
+
+/** What applies to a frame: frameUrl inside the tab's page topUrl, in the session ses. */
+export function frameProtection(ses: Session, frameUrl: string, topUrl: string): FrameProtection {
+  // Google's sign-in pages notice replaced browser functions and refuse sign-in (google-signin.ts).
+  const signIn = isGoogleSignIn(topUrl) || isGoogleSignIn(frameUrl)
   return {
     blockCookies: frameUrl !== topUrl && protectionOn('thirdPartyCookies', topUrl) && isThirdParty(frameUrl, topUrl),
+    hideHints: !signIn && protectionOn('clientHints', topUrl),
+    noiseSeed:
+      !signIn && /^https?:/.test(topUrl) && protectionOn('fingerprint', topUrl) ? noiseSeed(ses, topUrl) : null,
   }
 }
 
@@ -174,6 +199,6 @@ export function answerFrames(): void {
   ipcReady = true
   ipcMain.on(FRAME_PROTECTION, (event) => {
     const frame = event.senderFrame
-    event.returnValue = frame ? frameProtection(frame.url, frame.top?.url ?? frame.url) : null
+    event.returnValue = frame ? frameProtection(event.sender.session, frame.url, frame.top?.url ?? frame.url) : null
   })
 }

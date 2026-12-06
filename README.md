@@ -111,8 +111,20 @@ aren't imported. The format isn't documented: `src/main/arc-import.ts` skips wha
 
 ## Privacy
 
-- Each space has its own session: its own cookies, logins, cache and storage.
+- Each profile has its own session: its own cookies, logins, cache and storage. A space uses a
+  profile (a new one gets the active space's, as in Arc; "Profile" in a space's menu changes it): a tab
+  moves between spaces of one profile as it is, to another profile's space it loads anew.
 - Ad and tracker blocking (Ghostery: EasyList, EasyPrivacy, uBlock Origin).
+- Tracking protection (Settings → Privacy, each can be turned off; the shield turns them all off for a
+  site, along with ad blocking). See `src/main/protection.ts` and `src/preload/protect.ts`.
+  - Clean links: tracking parameters (`utm_*`, `fbclid`, `gclid` and the like) are removed before a page loads.
+  - Third-party cookies: requests to another site than the page's neither send nor set cookies, and
+    scripts in another site's frame get none.
+  - Device details: `navigator.userAgentData` gives no exact OS version, CPU architecture or model.
+  - Fingerprinting: canvas, WebGL and audio readouts get faint noise of their own per site, profile and
+    launch; the graphics card reads as "WebKit WebGL", 8 cores and 8 GB. In-page replacements can be
+    noticed (unlike Brave's, which are in the engine): they stop sites matching your visits, not
+    from seeing that something is changed. Off on Google's sign-in pages.
 - HTTPS-only (with HTTP fallback on consent), encrypted DNS (DoH, Quad9 by default).
 - Temporary space: an in-memory session only.
 - Extensions from the Chrome Web Store — only in permanent spaces; each space has its own extension data.
@@ -129,7 +141,7 @@ aren't imported. The format isn't documented: `src/main/arc-import.ts` skips wha
 - Update check — a request to GitHub every 6 hours; nothing is downloaded without "Update".
 - Permissions (camera, microphone, geolocation, notifications) are denied by default.
 - WebRTC doesn't expose local IP addresses; spell checking (which contacts Google) is disabled.
-- Deleting a space erases all its data.
+- Deleting a profile's last space erases all the profile's data.
 
 ## Hotkeys
 
