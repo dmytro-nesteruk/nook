@@ -33,3 +33,14 @@ export function firstGrapheme(s: string): string {
   const first = segmenter.segment(s.trim()).containing(0)
   return first ? first.segment.toUpperCase() : '•'
 }
+
+/** How long ago, in words: "just now", "5 minutes ago", "yesterday", "3 days ago". */
+export function timeAgo(ms: number, now = Date.now()): string {
+  const rtf = new Intl.RelativeTimeFormat(currentLang(), { numeric: 'auto' })
+  const min = Math.round((ms - now) / 60_000)
+  if (min > -1) return t('time.justNow')
+  if (min > -60) return rtf.format(min, 'minute')
+  const hours = Math.round(min / 60)
+  if (hours > -24) return rtf.format(hours, 'hour')
+  return rtf.format(Math.round(hours / 24), 'day')
+}

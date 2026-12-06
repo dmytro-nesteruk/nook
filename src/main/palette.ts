@@ -3,7 +3,7 @@
 // closes the palette. The overlay page filters the list itself; only the selection comes back here.
 import type { Rectangle } from 'electron'
 
-import type { PaletteAction, PaletteTab } from '../shared/types'
+import type { PaletteAction, PaletteArchived, PaletteTab } from '../shared/types'
 import type { Overlay } from './overlay'
 
 export class Palette {
@@ -20,10 +20,10 @@ export class Palette {
     return this.shown
   }
 
-  start(page: Rectangle, tabs: PaletteTab[], actions: PaletteAction[]): void {
+  start(page: Rectangle, tabs: PaletteTab[], actions: PaletteAction[], archived: PaletteArchived[]): void {
     this.shown = true
     this.overlay.show(page)
-    this.overlay.send({ mode: 'palette', tabs, actions, seq: ++this.seq })
+    this.overlay.send({ mode: 'palette', tabs, actions, archived, seq: ++this.seq })
   }
 
   close(focus = true): void {

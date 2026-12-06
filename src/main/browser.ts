@@ -59,6 +59,7 @@ import type {
   DownloadSettings,
   Folder,
   PaletteAction,
+  PaletteArchived,
   PaletteTab,
   PermissionKey,
   PermissionPrompt,
@@ -805,16 +806,29 @@ export class Browser {
         here: ws.id === this.state.activeWorkspaceId,
       })),
     )
+    const archived: PaletteArchived[] = this.archive.list().map((a) => {
+      const ws = this.state.workspaces.find((w) => w.id === a.wsId)
+      return {
+        id: a.id,
+        title: a.title || a.url,
+        url: a.url,
+        favicon: a.favicon,
+        wsName: ws?.name ?? '',
+        wsColor: ws?.color ?? this.activeWs().color,
+        archivedAt: a.archivedAt,
+      }
+    })
     const actions = this.paletteActions().map(({ id, label, hint, keywords }) => ({ id, label, hint, keywords }))
-    this.palette.start(this.pageBounds(this.win), tabs, actions)
+    this.palette.start(this.pageBounds(this.win), tabs, actions, archived)
   }
 
-  private runPalette(kind: 'tab' | 'action' | 'open', id: string): void {
+  private runPalette(kind: 'tab' | 'archived' | 'action' | 'open', id: string): void {
     if (!this.palette?.open) return
     // Close first (focus returns to the page), then execute: the action may move
     // focus itself (new tab, address bar).
     this.palette.close()
     if (kind === 'tab') this.activateTab(id)
+    else if (kind === 'archived') this.restoreArchived(id)
     else if (kind === 'open') this.newTab(id)
     else
       this.paletteActions()
@@ -1043,7 +1057,7 @@ export class Browser {
       if (c.type === 'find' && isStr(c.text))
         this.finder?.search(c.text, c.dir === 1 || c.dir === -1 ? c.dir : undefined)
       else if (c.type === 'findClose') this.finder?.close()
-      else if (c.type === 'paletteRun' && isStr(c.id) && ['tab', 'action', 'open'].includes(c.kind))
+      else if (c.type === 'paletteRun' && isStr(c.id) && ['tab', 'archived', 'action', 'open'].includes(c.kind))
         this.runPalette(c.kind, c.id)
       else if (c.type === 'paletteClose') this.palette?.close()
       else if (c.type === 'capture' && ['visible', 'full', 'area'].includes(c.kind)) this.takeCapture(c.kind, c.rect)
@@ -1536,6 +1550,18 @@ export class Browser {
       this.layout()
       this.changed()
     }
+  }
+
+  /** Brings an archived tab back, active: into its space, or the active one if that space is gone. */
+  private restoreArchived(id: string): void {
+    const item = this.archive.take(id)
+    if (!item) return
+    const ws = this.state.workspaces.find((w) => w.id === item.wsId) ?? this.activeWs()
+    const tab = this.openTab(ws, item.url)
+    // Its title and icon right away, until the page sends its own.
+    tab.title = item.title
+    tab.favicon = item.favicon
+    this.changed()
   }
 
   reopenClosed(): void {

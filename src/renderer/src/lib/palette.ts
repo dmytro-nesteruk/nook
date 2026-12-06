@@ -1,14 +1,19 @@
 // Command palette filtering. No Svelte: just data in, an ordered list out.
-import type { PaletteAction, PaletteTab } from '../../../shared/types'
+import type { PaletteAction, PaletteArchived, PaletteTab } from '../../../shared/types'
 import { isSearchUrl, toUrl } from '../../../shared/url'
+import { timeAgo } from './format'
 import { t } from './i18n.svelte'
 
 export type PaletteItem =
   | { kind: 'open'; id: string; label: string; detail: string }
-  | { kind: 'tab'; id: string; label: string; detail: string; favicon: string | null; color: string }
+  | { kind: 'tab' | 'archived'; id: string; label: string; detail: string; favicon: string | null; color: string }
   | { kind: 'action'; id: string; label: string; hint?: string }
 
 const MAX_ITEMS = 50
+/** The palette action that shows only the archive (handled in Palette.svelte, not in the main process). */
+export const ARCHIVE_ACTION = 'archive'
+/** Archived tabs rank below open ones that match as well. */
+const ARCHIVED_PENALTY = 1
 /** With no query: how many tabs of the current space to show before the actions. */
 const IDLE_TABS = 6
 
@@ -40,8 +45,38 @@ function score(terms: string[], label: string, extra: string): number | null {
   return total
 }
 
-export function buildItems(query: string, tabs: PaletteTab[], actions: PaletteAction[]): PaletteItem[] {
+/** The archive alone (the "Archived tabs" action): all of it, newest first, or what matches the query. */
+function archiveItems(q: string, archived: PaletteArchived[]): PaletteItem[] {
+  const terms = q.toLowerCase().split(/s+/).filter(Boolean)
+  const scored = archived
+    .map((a, order) => ({ a, order, score: terms.length ? score(terms, a.title, `${a.url} ${a.wsName}`) : 0 }))
+    .filter((x) => x.score !== null)
+  if (terms.length) scored.sort((x, y) => y.score! - x.score! || x.order - y.order)
+  return scored.slice(0, MAX_ITEMS).map((x) => archivedItem(x.a))
+}
+
+function archivedItem(a: PaletteArchived): PaletteItem {
+  const ago = t('palette.archivedAgo', { ago: timeAgo(a.archivedAt) })
+  return {
+    kind: 'archived',
+    id: a.id,
+    label: a.title,
+    detail: a.wsName ? `${a.wsName} · ${ago}` : ago,
+    favicon: a.favicon,
+    color: a.wsColor,
+  }
+}
+
+/** scope 'archive': only archived tabs (the "Archived tabs" action). */
+export function buildItems(
+  query: string,
+  tabs: PaletteTab[],
+  actions: PaletteAction[],
+  archived: PaletteArchived[] = [],
+  scope: 'all' | 'archive' = 'all',
+): PaletteItem[] {
   const q = query.trim()
+  if (scope === 'archive') return archiveItems(q, archived)
   const tabItem = (t: PaletteTab): PaletteItem => ({
     kind: 'tab',
     id: t.id,
@@ -69,6 +104,10 @@ export function buildItems(query: string, tabs: PaletteTab[], actions: PaletteAc
     const s = score(terms, t.title, `${t.url} ${t.wsName}`)
     // Tabs of the current space rank slightly higher than equal ones from other spaces.
     if (s !== null) scored.push({ item: tabItem(t), score: s + (t.here ? 0.25 : 0), order: order++ })
+  }
+  for (const a of archived) {
+    const s = score(terms, a.title, `${a.url} ${a.wsName}`)
+    if (s !== null) scored.push({ item: archivedItem(a), score: s - ARCHIVED_PENALTY, order: order++ })
   }
   for (const a of actions) {
     const s = score(terms, a.label, a.keywords ?? '')

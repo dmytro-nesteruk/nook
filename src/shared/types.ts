@@ -422,8 +422,8 @@ export type Command =
   /** Find in page: new text (dir not set) or the next/previous match. */
   | { type: 'find'; text: string; dir?: 1 | -1 }
   | { type: 'findClose' }
-  /** Palette: a tab, an action (id) or "open" (id is the entered text) was chosen. */
-  | { type: 'paletteRun'; kind: 'tab' | 'action' | 'open'; id: string }
+  /** Palette: a tab, an archived tab, an action (id) or "open" (id is the entered text) was chosen. */
+  | { type: 'paletteRun'; kind: 'tab' | 'archived' | 'action' | 'open'; id: string }
   | { type: 'paletteClose' }
   /** Screenshot mode (overlay, Capture.svelte): the visible part, the whole page, or an area of the page (DIP). */
   | { type: 'capture'; kind: 'visible' | 'full' | 'area'; rect?: CaptureRect }
@@ -501,6 +501,18 @@ export interface PaletteTab {
   here: boolean
 }
 
+/** An archived tab in the command palette (main/archive.ts). */
+export interface PaletteArchived {
+  id: string
+  title: string
+  url: string
+  favicon: string | null
+  /** Its space; empty if that space is gone (it then returns to the active one). */
+  wsName: string
+  wsColor: string
+  archivedAt: number
+}
+
 /** An action in the command palette. */
 export interface PaletteAction {
   id: string
@@ -514,7 +526,15 @@ export interface PaletteAction {
 /** What the overlay above the page shows (overlay.html). */
 export type OverlayState =
   | { mode: 'find'; query: string; active: number; total: number; /** select the text in the field */ select?: boolean }
-  | { mode: 'palette'; tabs: PaletteTab[]; actions: PaletteAction[]; /** open counter: resets the field */ seq: number }
+  | {
+      mode: 'palette'
+      tabs: PaletteTab[]
+      actions: PaletteAction[]
+      /** Archived tabs, newest first. */
+      archived: PaletteArchived[]
+      /** open counter: resets the field */
+      seq: number
+    }
   | {
       mode: 'drop'
       tabId: string
