@@ -30,6 +30,14 @@ export const WHATS_NEW: WhatsNewEntry[] = [
           uk: 'Новий Nook починається з короткого налаштування: мова, імпорт з Arc, браузер за замовчуванням, приватність. Після оновлення картка в боковій панелі розповідає, що змінилося, як оця.',
         },
       },
+      {
+        icon: 'palette',
+        title: { en: 'Gradient spaces', uk: 'Градієнтні простори' },
+        text: {
+          en: 'New spaces get a two-color gradient with a light grain, and the color picker offers eight such looks: Dusk, Sunset, Lagoon and more. Right-click a space → “Color…” to try them.',
+          uk: 'Нові простори отримують градієнт із двох кольорів і легке зерно, а у виборі кольору є вісім таких тем: «Вечір», «Захід сонця», «Лагуна» та інші. Правий клік по простору → «Колір…», щоб спробувати.',
+        },
+      },
     ],
   },
   {
