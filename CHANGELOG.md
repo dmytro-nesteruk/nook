@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/dmytro-nesteruk/nook/compare/v0.9.0...v0.10.0) (2026-12-06)
+
+### Features
+
+* **archive:** archive interval and clearing the archive in settings ([be29438](https://github.com/dmytro-nesteruk/nook/commit/be2943855728f0d7408a8198f18eea59cfa00c1a))
+* **archive:** auto-archive of unpinned tabs left unseen for 12 hours ([8b1ab3c](https://github.com/dmytro-nesteruk/nook/commit/8b1ab3c0c492808de23db058f7746b464beb4730))
+* **archive:** find and restore archived tabs in the command palette ([2174e6b](https://github.com/dmytro-nesteruk/nook/commit/2174e6bc368a3a03f603f19da165c4892ecf549b))
+
 ## [0.9.0](https://github.com/dmytro-nesteruk/nook/compare/v0.8.0...v0.9.0) (2026-12-06)
 
 ### Features
