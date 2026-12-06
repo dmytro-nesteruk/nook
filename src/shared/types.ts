@@ -515,3 +515,11 @@ export const COLORS = [
   { key: 'color.green', value: '#7cc46a' },
   { key: 'color.gray', value: '#9aa0aa' },
 ] as const
+
+/** The page preload (preload/protect.ts) asks the main process which protections apply to its frame. */
+export const FRAME_PROTECTION = 'nook:frame-protection'
+
+export interface FrameProtection {
+  /** Another site's frame: its scripts get no cookies. */
+  blockCookies: boolean
+}

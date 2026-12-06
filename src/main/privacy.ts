@@ -5,8 +5,9 @@
 // from a single place:
 //
 //   onBeforeRequest:     HTTPS timeout → HTTPS (http→https) → clean links → ad and tracker blocking
-//   onBeforeSendHeaders: Google sign-in as Firefox → detailed client hints → “do not track” signals (GPC, DNT)
-//   onHeadersReceived:   blocker CSP rules
+//   onBeforeSendHeaders: Google sign-in as Firefox → detailed client hints → third-party cookies →
+//                        “do not track” signals (GPC, DNT)
+//   onHeadersReceived:   third-party Set-Cookie → blocker CSP rules
 //
 // Site permissions (camera, geolocation…) are set up by Browser: it needs the tabs,
 // the UI and the space's saved decisions. See permissions.ts.
@@ -17,7 +18,13 @@ import type { Session } from 'electron'
 import { enableAdblock, filterHeaders, filterRequest, pageUrl } from './adblock'
 import { SIGN_IN_MATCHES, isGoogleSignIn, signInHeaders } from './google-signin'
 import { failFast, httpsUpgrade } from './https'
-import { cleanNavigation, trimClientHints } from './protection'
+import {
+  answerFrames,
+  cleanNavigation,
+  dropThirdPartyCookie,
+  dropThirdPartySetCookie,
+  trimClientHints,
+} from './protection'
 
 const hardened = new WeakSet<Session>()
 
@@ -40,13 +47,26 @@ export function harden(ses: Session): void {
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
     // Google's sign-in pages: as Firefox (google-signin.ts).
     const headers = isGoogleSignIn(details.url) ? signInHeaders(details.requestHeaders) : details.requestHeaders
-    trimClientHints(headers, pageUrl(details))
+    const page = pageUrl(details)
+    trimClientHints(headers, page)
+    dropThirdPartyCookie(headers, details.url, page)
     headers['Sec-GPC'] = '1'
     headers['DNT'] = '1'
     callback({ requestHeaders: headers })
   })
 
-  ses.webRequest.onHeadersReceived((details, callback) => filterHeaders(details, callback))
+  ses.webRequest.onHeadersReceived((details, callback) => {
+    const stripped = dropThirdPartySetCookie(details.responseHeaders, details.url, pageUrl(details))
+    if (!stripped) return filterHeaders(details, callback)
+    // The blocker answers {} when it adds nothing: then the headers without Set-Cookie go as they are.
+    filterHeaders({ ...details, responseHeaders: stripped }, (res) =>
+      callback(res.responseHeaders ? res : { ...res, responseHeaders: stripped }),
+    )
+  })
+
+  // Tracking protection inside pages: third-party frames' cookies (preload/protect.ts).
+  answerFrames()
+  ses.registerPreloadScript({ type: 'frame', filePath: join(__dirname, '../preload/protect.js') })
 
   // The blocker's cosmetic filters (a preload script in pages).
   enableAdblock(ses)

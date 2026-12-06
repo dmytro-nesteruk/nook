@@ -15,6 +15,7 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/preload/index.ts'),
           site: resolve(__dirname, 'src/preload/site.ts'),
+          protect: resolve(__dirname, 'src/preload/protect.ts'),
         },
       },
     },

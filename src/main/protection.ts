@@ -1,7 +1,16 @@
 // Tracking protections beyond ad blocking (types.ts, PROTECTIONS): each can be turned off in settings,
 // and a site in the shield's exceptions (adblock.ts, the allowlist) has them all off, the way one
 // switch turns a site's protection off in Brave. privacy.ts calls the network stages from here.
-import { PROTECTIONS_DEFAULT, type Protection, type Protections } from '../shared/types'
+import { Request } from '@ghostery/adblocker-electron'
+import { ipcMain } from 'electron'
+
+import {
+  FRAME_PROTECTION,
+  type FrameProtection,
+  PROTECTIONS_DEFAULT,
+  type Protection,
+  type Protections,
+} from '../shared/types'
 import { allowlistEntry } from './adblock'
 
 let current: Protections = { ...PROTECTIONS_DEFAULT }
@@ -106,4 +115,65 @@ const DETAILED_HINTS = new Set([
 export function trimClientHints(headers: Record<string, string>, pageUrl: string): void {
   if (!protectionOn('clientHints', pageUrl)) return
   for (const k of Object.keys(headers)) if (DETAILED_HINTS.has(k.toLowerCase())) delete headers[k]
+}
+
+// ---------- Third-party cookies ----------
+// A request to another site than the tab's page (another registrable domain: cdn.site.com is the
+// same site as www.site.com) neither sends nor sets cookies. That's how counters, like buttons and ads
+// recognize you from site to site. Same-site requests and the page itself are untouched. Cookies set by
+// a script in another site's frame (document.cookie) are handled in the page (preload/protect.ts).
+
+/** Whether a request goes to another site than the page's. Unknown page (a service worker): no. */
+export function isThirdParty(url: string, page: string): boolean {
+  if (!page) return false
+  // Any type but main_frame: for that one Ghostery takes the page itself as the source. Sites are compared
+  // by the public suffix list's ICANN part: a.github.io and b.github.io count as one site.
+  return Request.fromRawDetails({ url, sourceUrl: page, type: 'other' }).isThirdParty === true
+}
+
+const deleteHeader = (headers: Record<string, unknown>, name: string): boolean => {
+  let any = false
+  for (const k of Object.keys(headers)) {
+    if (k.toLowerCase() !== name) continue
+    delete headers[k]
+    any = true
+  }
+  return any
+}
+
+/** Request headers: no Cookie to another site (in place). */
+export function dropThirdPartyCookie(headers: Record<string, string>, url: string, page: string): void {
+  if (protectionOn('thirdPartyCookies', page) && isThirdParty(url, page)) deleteHeader(headers, 'cookie')
+}
+
+/** Response headers: another site's Set-Cookie dropped; null when nothing changed. */
+export function dropThirdPartySetCookie(
+  headers: Record<string, string[]> | undefined,
+  url: string,
+  page: string,
+): Record<string, string[]> | null {
+  if (!headers || !protectionOn('thirdPartyCookies', page) || !isThirdParty(url, page)) return null
+  const out = { ...headers }
+  return deleteHeader(out, 'set-cookie') ? out : null
+}
+
+// ---------- In pages (preload/protect.ts) ----------
+
+/** What applies to a frame: frameUrl inside the tab's page topUrl. */
+export function frameProtection(frameUrl: string, topUrl: string): FrameProtection {
+  return {
+    blockCookies: frameUrl !== topUrl && protectionOn('thirdPartyCookies', topUrl) && isThirdParty(frameUrl, topUrl),
+  }
+}
+
+let ipcReady = false
+
+/** The page preload's question, answered once for all sessions. */
+export function answerFrames(): void {
+  if (ipcReady) return
+  ipcReady = true
+  ipcMain.on(FRAME_PROTECTION, (event) => {
+    const frame = event.senderFrame
+    event.returnValue = frame ? frameProtection(frame.url, frame.top?.url ?? frame.url) : null
+  })
 }

@@ -97,6 +97,8 @@ export class MiniWindow {
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
+        // The session's preloads in iframes too, as in tabs (browser.ts).
+        nodeIntegrationInSubFrames: true,
         spellcheck: false,
         safeDialogs: true,
       },

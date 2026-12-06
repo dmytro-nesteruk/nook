@@ -1094,6 +1094,9 @@ export class Browser {
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
+        // Not Node in frames (sandbox, no nodeIntegration): the session's preloads also run in iframes, so
+        // tracking protection (preload/protect.ts) and cosmetic filters reach other sites' frames too.
+        nodeIntegrationInSubFrames: true,
         spellcheck: false,
         safeDialogs: true,
       },
