@@ -265,6 +265,17 @@ export const en = {
   // Settings window
   'settings.windowTitle': 'Nook Settings',
   'settings.language': 'Language',
+  'archive.title': 'Tab archive',
+  'archive.lead':
+    'Unpinned tabs you haven’t looked at for a while close by themselves and go to the archive. Pinned tabs and the tab on screen stay. Find archived tabs with {key} → “Archived tabs”.',
+  'archive.after.12h': 'After 12 hours',
+  'archive.after.24h': 'After a day',
+  'archive.after.7d': 'After a week',
+  'archive.after.30d': 'After a month',
+  'archive.after.never': 'Never',
+  'archive.count': 'Tabs in the archive: {count}',
+  'archive.clear': 'Clear archive',
+  'archive.clearConfirm': 'Delete them all?',
   'settings.languageSystem': 'Same as Windows ({name})',
 
   // Updates

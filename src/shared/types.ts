@@ -316,6 +316,9 @@ export interface SettingsState {
   dns: DnsProvider
   protection: Protections
   downloads: DownloadSettings
+  archiveAfter: ArchiveAfter
+  /** How many tabs are in the archive. */
+  archived: number
   /** The system "Downloads" folder (shown when no custom folder is chosen). */
   systemDownloadsDir: string
   /** The chosen folder doesn't exist on disk: Nook will ask where to save. */
@@ -443,6 +446,9 @@ export type Command =
   | { type: 'setDns'; provider: DnsProvider }
   | { type: 'setProtection'; key: Protection; on: boolean }
   | { type: 'setDownloadsAsk'; ask: boolean }
+  /** Auto-archive: after how long unseen tabs go to the archive; or empty the archive. */
+  | { type: 'setArchiveAfter'; after: ArchiveAfter }
+  | { type: 'archiveClear' }
   | { type: 'chooseDownloadsDir' }
   | { type: 'resetDownloadsDir' }
   | { type: 'closeSettings' }

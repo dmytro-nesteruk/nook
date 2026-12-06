@@ -95,6 +95,8 @@ Skip the hooks once: `LEFTHOOK=0 git commit …`.
   The button beside the shield in the address bar opens the site panel (as Arc's site controls): pin, screenshot
   (`capture.ts`: an area, the visible part or the whole page, to the clipboard, and "Save"), copy link, find,
   the site's tracking protection and permissions (ask, allowed or blocked, per profile).
+  Auto-archive (`archive.ts`, as in Arc): unpinned tabs left unseen for 12 hours (Settings → General: a day,
+  a week, a month or never) close and go to `archive.json`, the last 100; Ctrl+K finds and restores them.
   - `browser.ts` — the core; `split.ts` — split view (up to 3 tabs side by side); `privacy.ts` — session settings; `store.ts` — state persistence; `url.ts` — address bar.
 - `src/preload/` — bridge between the UI and the main process (sites don't get it).
 - `src/renderer/` — sidebar UI in Svelte.

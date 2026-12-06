@@ -53,6 +53,7 @@ import {
 import type {
   AddressMode,
   ArcImportState,
+  ArchiveAfter,
   Command,
   DefaultBrowserStatus,
   DnsProvider,
@@ -389,7 +390,7 @@ export class Browser {
   private readonly views = new Map<string, ViewRecord>()
   private readonly closed: { wsId: string; url: string }[] = []
   /** Auto-archived tabs (archive.ts). */
-  private readonly archive = new Archive()
+  private readonly archive = new Archive(() => this.settingsWin.push())
   private peek = false
   /** Where the page starts (x) the last time it was laid out without a slide; -1: not yet. */
   private sidebarX = -1
@@ -2257,6 +2258,8 @@ export class Browser {
       dns: this.state.dns,
       protection: this.state.protection,
       downloads: this.state.downloads,
+      archiveAfter: this.state.archiveAfter,
+      archived: this.archive.list().length,
       systemDownloadsDir: app.getPath('downloads'),
       downloadsDirMissing: !!dir && !existsSync(dir),
       defaultBrowser: this.defaultBrowser,
@@ -2311,6 +2314,14 @@ export class Browser {
     this.settingsChanged()
   }
 
+  /** A shorter time applies at once: tabs already older go to the archive now. */
+  private setArchiveAfter(after: ArchiveAfter): void {
+    if (after === this.state.archiveAfter) return
+    this.state.archiveAfter = after
+    this.settingsChanged()
+    this.sweepArchive()
+  }
+
   private setDownloads(next: Partial<DownloadSettings>): void {
     this.state.downloads = { ...this.state.downloads, ...next }
     this.settingsChanged()
@@ -2354,6 +2365,11 @@ export class Browser {
       case 'setDns':
         if (DNS_PROVIDERS.includes(c.provider)) this.setDns(c.provider)
         return
+      case 'setArchiveAfter':
+        if (isArchiveAfter(c.after)) this.setArchiveAfter(c.after)
+        return
+      case 'archiveClear':
+        return this.archive.clear()
       case 'setLanguage':
         if (isLangSetting(c.language)) this.setLanguage(c.language)
         return

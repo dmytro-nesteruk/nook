@@ -3,6 +3,7 @@
 
   import { LANG_NAMES, type LangSetting, type MessageKey } from '../../shared/i18n'
   import {
+    ARCHIVE_AFTER,
     DNS_NAMES,
     DNS_PROVIDERS,
     type DnsProvider,
@@ -19,6 +20,12 @@
   let section = $state<SettingsSection>('general')
   let lastOpen = 0
   const LANG_CHOICES: LangSetting[] = ['system', 'en', 'uk']
+  /** "Clear archive" asks once more inline; any change of the archive resets it. */
+  let clearing = $state(false)
+  $effect(() => {
+    void s?.archived
+    clearing = false
+  })
 
   const cmd = window.nook.cmd
   window.nook.on('settings', (next) => {
@@ -118,6 +125,33 @@
               </label>
             {/each}
           </div>
+
+          <h2 class="next">{t('archive.title')}</h2>
+          <p class="lead">{t('archive.lead', { key: isMac ? '⌘K' : 'Ctrl+K' })}</p>
+          <div class="options choices">
+            {#each ARCHIVE_AFTER as after (after)}
+              <label class="option" class:checked={s.archiveAfter === after}>
+                <input
+                  type="radio"
+                  name="archive"
+                  checked={s.archiveAfter === after}
+                  onchange={() => cmd({ type: 'setArchiveAfter', after })}
+                />
+                <span class="title">{t(`archive.after.${after}`)}</span>
+              </label>
+            {/each}
+          </div>
+          {#if s.archived}
+            <div class="buttons archived">
+              <span class="hint">{t('archive.count', { count: s.archived })}</span>
+              {#if clearing}
+                <button onclick={() => cmd({ type: 'archiveClear' })}>{t('archive.clearConfirm')}</button>
+                <button class="link" onclick={() => (clearing = false)}>{t('common.cancel')}</button>
+              {:else}
+                <button onclick={() => (clearing = true)}>{t('archive.clear')}</button>
+              {/if}
+            </div>
+          {/if}
 
           <h2 class="next">{t('default.title')}</h2>
           <p class="lead">{t('default.lead')}</p>
@@ -621,6 +655,21 @@
 
   .buttons button:hover {
     background: rgba(255, 255, 255, 0.18);
+  }
+
+  /* Short choices side by side rather than one per line. */
+  .options.choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+
+  /* The archive's count, with "Clear archive" at the right. */
+  .archived {
+    margin-top: 10px;
+  }
+
+  .archived .hint {
+    flex: 1;
   }
 
   .buttons .link {

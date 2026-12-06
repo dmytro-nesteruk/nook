@@ -43,7 +43,8 @@ export class Archive {
   private readonly file = new JsonFile<ArchivedTab[]>('archive.json')
   private items: ArchivedTab[]
 
-  constructor() {
+  /** onChange: the archive changed (the settings window shows how many tabs are in it). */
+  constructor(private readonly onChange: () => void) {
     // Read from disk: anything malformed is dropped.
     const raw = this.file.load()
     this.items = Array.isArray(raw)
@@ -102,5 +103,6 @@ export class Archive {
 
   private changed(): void {
     this.file.save(this.items)
+    this.onChange()
   }
 }

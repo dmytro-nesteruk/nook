@@ -250,6 +250,17 @@ export const uk: Messages = {
 
   'settings.windowTitle': 'Налаштування Nook',
   'settings.language': 'Мова',
+  'archive.title': 'Архів вкладок',
+  'archive.lead':
+    'Незакріплені вкладки, які ти давно не відкривав, самі закриваються й потрапляють в архів. Закріплені й вкладка на екрані лишаються. Знайти архівовані: {key} → «Архівовані вкладки».',
+  'archive.after.12h': 'Через 12 годин',
+  'archive.after.24h': 'Через день',
+  'archive.after.7d': 'Через тиждень',
+  'archive.after.30d': 'Через місяць',
+  'archive.after.never': 'Ніколи',
+  'archive.count': 'Вкладок в архіві: {count}',
+  'archive.clear': 'Очистити архів',
+  'archive.clearConfirm': 'Видалити всі?',
   'settings.languageSystem': 'Як у Windows ({name})',
 
   'update.offline': 'Немає зв’язку з GitHub',
