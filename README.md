@@ -3,6 +3,8 @@
 Pet project: a private Arc-style browser with spaces (workspaces) and vertical tabs.
 Electron + TypeScript + Svelte, for Windows and macOS (Apple Silicon). License: MIT (`LICENSE`).
 
+![Switching between two spaces: each has its own pinned tabs, folders, colors and session](docs/spaces.gif)
+
 The interface is available in English and Ukrainian (Settings → General → Language).
 
 ## Running
