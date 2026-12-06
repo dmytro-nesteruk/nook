@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0](https://github.com/dmytro-nesteruk/nook/compare/v0.10.0...v0.11.0) (2026-12-06)
+
+### Features
+
+* **intro:** welcome window on first launch ([1886615](https://github.com/dmytro-nesteruk/nook/commit/1886615dd42a3d44ce4287bbbf0923ca390aea55))
+* **intro:** what's new after an update, and Nook's own scrollbars ([b10b394](https://github.com/dmytro-nesteruk/nook/commit/b10b39408fb679d1a576e8d10f40df20f0d401e8))
+* **spaces:** gradient looks with light grain for new spaces and presets ([abeb9a0](https://github.com/dmytro-nesteruk/nook/commit/abeb9a0187598b9ee1d4ee964a9554cedf672f1b))
+
 ## [0.10.0](https://github.com/dmytro-nesteruk/nook/compare/v0.9.0...v0.10.0) (2026-12-06)
 
 ### Features
