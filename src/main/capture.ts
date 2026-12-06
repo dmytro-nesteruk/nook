@@ -135,6 +135,30 @@ export class Capture {
     this.sendCard()
   }
 
+  /** The wheel over the mode: to the page beneath, where the cursor is (DOM deltas: down is positive). */
+  scroll(x: number, y: number, dx: number, dy: number): void {
+    const wc = this.target
+    if (!wc || wc.isDestroyed()) return
+    // Chromium's wheel deltas point the other way (positive is up).
+    wc.sendInputEvent({
+      type: 'mouseWheel',
+      x,
+      y,
+      deltaX: -dx,
+      deltaY: -dy,
+      canScroll: true,
+      hasPreciseScrollingDeltas: true,
+    })
+  }
+
+  /** A scrolling key pressed in the mode: to the page beneath. */
+  key(keyCode: string): void {
+    const wc = this.target
+    if (!wc || wc.isDestroyed()) return
+    wc.sendInputEvent({ type: 'rawKeyDown', keyCode })
+    wc.sendInputEvent({ type: 'keyUp', keyCode })
+  }
+
   /** Leaves the mode or hides the card. focus: give focus back (Esc in the mode). */
   close(focus = false): void {
     if (!this.open) return

@@ -32,6 +32,7 @@ import { type LangSetting, isLangSetting } from '../shared/i18n'
 import { formatKeys } from '../shared/keys'
 import { type SpaceIcon, isSpaceIcon } from '../shared/space-icons'
 import {
+  CAPTURE_KEYS,
   COLORS,
   DNS_PROVIDERS,
   GLASS_MAX,
@@ -1032,6 +1033,9 @@ export class Browser {
       else if (c.type === 'paletteClose') this.palette?.close()
       else if (c.type === 'capture' && ['visible', 'full', 'area'].includes(c.kind)) this.takeCapture(c.kind, c.rect)
       else if (c.type === 'captureCancel') this.capture?.close(true)
+      else if (c.type === 'captureScroll' && [c.x, c.y, c.dx, c.dy].every((v) => Number.isFinite(v)))
+        this.capture?.scroll(c.x, c.y, c.dx, c.dy)
+      else if (c.type === 'captureKey' && (CAPTURE_KEYS as readonly unknown[]).includes(c.key)) this.capture?.key(c.key)
       else if (c.type === 'shotSave') void this.capture?.saveShot()
       else if (c.type === 'shotClose') this.capture?.close()
       else if (c.type === 'dropTab' && isStr(c.tabId) && isStr(c.targetId) && (c.side === 'left' || c.side === 'right'))

@@ -2,7 +2,7 @@
   // Screenshot mode (main/capture.ts): the overlay covers the active page. Dragging takes that area;
   // the bar at the bottom takes the visible part or the whole page; Esc leaves. The picture itself is
   // taken by the main process from the page's view: nothing of this overlay gets into it.
-  import type { OverlayState } from '../../../shared/types'
+  import type { CaptureKey, OverlayState } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
@@ -51,8 +51,33 @@
 
   const clamp = (v: number, max: number): number => Math.min(Math.max(v, 0), max)
 
+  // The overlay covers the page, so its wheel and scrolling keys are passed on to it: the area to
+  // take can be scrolled to. Lines and pages (deltaMode 1, 2) become pixels.
+  // (No preventDefault: Svelte listens to the wheel passively, and the overlay has nothing to scroll.)
+  function onwheel(e: WheelEvent): void {
+    const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1
+    cmd({ type: 'captureScroll', x: e.clientX, y: e.clientY, dx: e.deltaX * k, dy: e.deltaY * k })
+  }
+
+  /** DOM key → Electron's keyCode for the keys that scroll. */
+  const SCROLL_KEYS: Record<string, CaptureKey> = {
+    PageUp: 'PageUp',
+    PageDown: 'PageDown',
+    ArrowUp: 'Up',
+    ArrowDown: 'Down',
+    ArrowLeft: 'Left',
+    ArrowRight: 'Right',
+    Home: 'Home',
+    End: 'End',
+    ' ': 'Space',
+  }
+
   function onkeydown(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
+    const scrollKey = SCROLL_KEYS[e.key]
+    if (scrollKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault()
+      cmd({ type: 'captureKey', key: scrollKey })
+    } else if (e.key === 'Escape') {
       e.preventDefault()
       if (from) from = to = null
       else cmd({ type: 'captureCancel' })
@@ -73,6 +98,7 @@
   onpointermove={move}
   onpointerup={up}
   onpointercancel={() => (from = to = null)}
+  {onwheel}
 >
   {#if rect}
     <div

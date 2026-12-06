@@ -406,6 +406,9 @@ export type Command =
   /** Screenshot mode (overlay, Capture.svelte): the visible part, the whole page, or an area of the page (DIP). */
   | { type: 'capture'; kind: 'visible' | 'full' | 'area'; rect?: CaptureRect }
   | { type: 'captureCancel' }
+  /** Scrolling in screenshot mode goes to the page under it: the wheel (DOM deltas, pixels) or a key. */
+  | { type: 'captureScroll'; x: number; y: number; dx: number; dy: number }
+  | { type: 'captureKey'; key: CaptureKey }
   /** The card of the screenshot just taken (overlay, ShotCard.svelte). */
   | { type: 'shotSave' }
   | { type: 'shotClose' }
@@ -504,6 +507,10 @@ export type OverlayState =
   /** The screenshot just taken (already in the clipboard): a preview (data URL) and whether it was saved. */
   | { mode: 'shot'; preview: string; width: number; height: number; saved: boolean; seq: number }
   | { mode: null }
+
+/** Keys that scroll the page in screenshot mode (Capture.svelte passes them on). */
+export const CAPTURE_KEYS = ['PageUp', 'PageDown', 'Up', 'Down', 'Left', 'Right', 'Home', 'End', 'Space'] as const
+export type CaptureKey = (typeof CAPTURE_KEYS)[number]
 
 /** An area of the page to take, relative to the page's view (DIP). */
 export interface CaptureRect {
