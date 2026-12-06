@@ -35,6 +35,8 @@ import {
   GLASS_MAX,
   MAX_COLORS,
   PERMISSION_KEYS,
+  PROTECTIONS,
+  PROTECTIONS_DEFAULT,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   SIDEBAR_SLIDE_MS,
@@ -59,6 +61,8 @@ import type {
   PermissionPrompt,
   PersistedState,
   Profile,
+  Protection,
+  Protections,
   SettingsSection,
   SettingsState,
   SitePermissions,
@@ -86,6 +90,7 @@ import { Overlay } from './overlay'
 import { Palette } from './palette'
 import { decide, isAlwaysAllowed, keysFor, originOf as permissionOrigin } from './permissions'
 import { harden } from './privacy'
+import { setProtections } from './protection'
 import { SettingsWindow } from './settings-window'
 import { SPLIT_MAX, cleanSplits, dropBeside, paneRects, resizeSplit, splitOf, splitWith, unsplitTab } from './split'
 import * as store from './store'
@@ -207,6 +212,7 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
     profiles: [{ id, name, permissions: {} }],
     adblockAllowlist: [],
     dns: 'quad9',
+    protection: { ...PROTECTIONS_DEFAULT },
     downloads: { ask: false, dir: null },
     language,
   }
@@ -264,6 +270,13 @@ function sanitizeProfiles(raw: Json, rawSpaces: Json[], workspaces: Workspace[])
     profiles.push({ id: w.id, name: w.name, permissions: sanitizePermissions(legacy) })
   }
   return profiles.filter((p) => workspaces.some((w) => w.profileId === p.id))
+}
+
+/** Tracking protections from disk: each one on unless it was turned off. */
+function sanitizeProtections(raw: Json): Protections {
+  const out = { ...PROTECTIONS_DEFAULT }
+  for (const key of PROTECTIONS) if (raw && raw[key] === false) out[key] = false
+  return out
 }
 
 /** Validates data from disk: corrupted or foreign fields are discarded. */
@@ -347,6 +360,7 @@ function sanitize(raw: Json): PersistedState {
     profiles,
     adblockAllowlist: Array.isArray(raw.adblockAllowlist) ? raw.adblockAllowlist.filter(isStr) : [],
     dns: DNS_PROVIDERS.includes(raw.dns) ? raw.dns : 'quad9',
+    protection: sanitizeProtections(raw.protection),
     downloads: {
       ask: !!raw.downloads?.ask,
       dir: isStr(raw.downloads?.dir) && isAbsolute(raw.downloads.dir) ? raw.downloads.dir : null,
@@ -441,6 +455,7 @@ export class Browser {
     this.updater.start()
     applyDns(this.state.dns)
     setAllowlist(this.state.adblockAllowlist)
+    setProtections(this.state.protection)
     onBlocked((contentsId, url) => this.countBlocked(contentsId, url))
     this.createWindow()
     Menu.setApplicationMenu(buildAppMenu(this))
@@ -2081,6 +2096,7 @@ export class Browser {
     const { dir } = this.state.downloads
     return {
       dns: this.state.dns,
+      protection: this.state.protection,
       downloads: this.state.downloads,
       systemDownloadsDir: app.getPath('downloads'),
       downloadsDirMissing: !!dir && !existsSync(dir),
@@ -2118,6 +2134,14 @@ export class Browser {
     setLanguage(language)
     Menu.setApplicationMenu(buildAppMenu(this))
     this.pushMinis()
+    this.settingsChanged()
+  }
+
+  /** A tracking protection on or off (protection.ts): for the next requests and pages. */
+  private setProtection(key: Protection, on: boolean): void {
+    if (this.state.protection[key] === on) return
+    this.state.protection = { ...this.state.protection, [key]: on }
+    setProtections(this.state.protection)
     this.settingsChanged()
   }
 
@@ -2165,6 +2189,9 @@ export class Browser {
         return
       case 'openWebStore':
         return this.openWebStore()
+      case 'setProtection':
+        if (PROTECTIONS.includes(c.key) && typeof c.on === 'boolean') this.setProtection(c.key, c.on)
+        return
       case 'setDns':
         if (DNS_PROVIDERS.includes(c.provider)) this.setDns(c.provider)
         return

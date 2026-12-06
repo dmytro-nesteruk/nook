@@ -4,8 +4,8 @@
 // per webRequest event (a new one silently replaces the old one), so the stages are called in turn
 // from a single place:
 //
-//   onBeforeRequest:     HTTPS timeout → HTTPS (http→https) → ad and tracker blocking
-//   onBeforeSendHeaders: Google sign-in as Firefox → “do not track” signals (GPC, DNT)
+//   onBeforeRequest:     HTTPS timeout → HTTPS (http→https) → clean links → ad and tracker blocking
+//   onBeforeSendHeaders: Google sign-in as Firefox → detailed client hints → “do not track” signals (GPC, DNT)
 //   onHeadersReceived:   blocker CSP rules
 //
 // Site permissions (camera, geolocation…) are set up by Browser: it needs the tabs,
@@ -14,9 +14,10 @@ import { join } from 'node:path'
 
 import type { Session } from 'electron'
 
-import { enableAdblock, filterHeaders, filterRequest } from './adblock'
+import { enableAdblock, filterHeaders, filterRequest, pageUrl } from './adblock'
 import { SIGN_IN_MATCHES, isGoogleSignIn, signInHeaders } from './google-signin'
 import { failFast, httpsUpgrade } from './https'
+import { cleanNavigation, trimClientHints } from './protection'
 
 const hardened = new WeakSet<Session>()
 
@@ -31,12 +32,15 @@ export function harden(ses: Session): void {
     if (failFast(details)) return callback({ cancel: true })
     const https = httpsUpgrade(details)
     if (https) return callback({ redirectURL: https })
+    const clean = cleanNavigation(details)
+    if (clean) return callback({ redirectURL: clean })
     filterRequest(details, callback)
   })
 
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
     // Google's sign-in pages: as Firefox (google-signin.ts).
     const headers = isGoogleSignIn(details.url) ? signInHeaders(details.requestHeaders) : details.requestHeaders
+    trimClientHints(headers, pageUrl(details))
     headers['Sec-GPC'] = '1'
     headers['DNT'] = '1'
     callback({ requestHeaders: headers })

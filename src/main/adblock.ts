@@ -69,7 +69,7 @@ export function allowlistEntry(url: string): string | null {
  * The address of the page the request belongs to. We take the tab's address, not the referrer:
  * this way requests from iframes and requests without a referrer are also tied to the right site.
  */
-function pageUrl(details: { url: string; resourceType?: string; webContentsId?: number }): string {
+export function pageUrl(details: { url: string; resourceType?: string; webContentsId?: number }): string {
   if (details.resourceType === 'mainFrame') return details.url
   const wc = details.webContentsId === undefined ? undefined : webContents.fromId(details.webContentsId)
   return wc && !wc.isDestroyed() ? wc.getURL() : ''

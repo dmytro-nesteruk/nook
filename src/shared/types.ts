@@ -147,6 +147,24 @@ export type DnsProvider = 'quad9' | 'mullvad' | 'cloudflare' | 'system'
 
 export const DNS_PROVIDERS: readonly DnsProvider[] = ['quad9', 'mullvad', 'cloudflare', 'system']
 
+/**
+ * Tracking protections (main/protection.ts), each one can be turned off in settings; a site in the
+ * shield's exceptions has them all off, as well as ad blocking.
+ * - cleanLinks: tracking parameters (utm_*, fbclid, gclid…) are removed from addresses.
+ * - thirdPartyCookies: cookies of other sites embedded in a page are blocked.
+ * - clientHints: the detailed client hints (exact OS version, CPU architecture, device model) aren't sent.
+ * - fingerprint: canvas, WebGL and audio get site-specific noise; hardware details are generic.
+ */
+export const PROTECTIONS = ['cleanLinks', 'thirdPartyCookies', 'clientHints', 'fingerprint'] as const
+export type Protection = (typeof PROTECTIONS)[number]
+export type Protections = Record<Protection, boolean>
+export const PROTECTIONS_DEFAULT: Protections = {
+  cleanLinks: true,
+  thirdPartyCookies: true,
+  clientHints: true,
+  fingerprint: true,
+}
+
 /** Provider names; 'system' has no brand and is translated (dns.system). */
 export const DNS_NAMES: Record<Exclude<DnsProvider, 'system'>, string> = {
   quad9: 'Quad9',
@@ -173,6 +191,7 @@ export interface PersistedState {
   adblockAllowlist: string[]
   /** Server for encrypted DNS (see main/dns.ts). */
   dns: DnsProvider
+  protection: Protections
   downloads: DownloadSettings
   /** Interface language; 'system' follows Windows. */
   language: LangSetting
@@ -274,6 +293,7 @@ export interface SettingsState {
   section: SettingsSection
   openSeq: number
   dns: DnsProvider
+  protection: Protections
   downloads: DownloadSettings
   /** The system "Downloads" folder (shown when no custom folder is chosen). */
   systemDownloadsDir: string
@@ -384,6 +404,7 @@ export type Command =
   // Settings window commands:
   | { type: 'settingsReady' }
   | { type: 'setDns'; provider: DnsProvider }
+  | { type: 'setProtection'; key: Protection; on: boolean }
   | { type: 'setDownloadsAsk'; ask: boolean }
   | { type: 'chooseDownloadsDir' }
   | { type: 'resetDownloadsDir' }

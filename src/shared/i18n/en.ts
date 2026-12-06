@@ -193,10 +193,10 @@ export const en = {
     '{access}\n\nThe extension will appear in every space except temporary ones. Its data (sign-ins, settings) is kept separately in each space.',
 
   // Shield menu: blocking and site permissions
-  'shield.off': 'Blocking is off on {site}',
+  'shield.off': 'Protection is off on {site}',
   'shield.count': 'Blocked on this page: {count}',
-  'shield.enable': 'Turn on blocking for this site',
-  'shield.disable': 'Turn off blocking on {site}',
+  'shield.enable': 'Turn on protection for this site',
+  'shield.disable': 'Turn off protection on {site}',
   'shield.permissions': 'Permissions (click to reset)',
   'shield.permission': '{name}: {state}',
   'shield.allowed': 'allowed',
@@ -407,6 +407,20 @@ export const en = {
   'dns.info.cloudflare': 'The fastest in most regions. Deletes logs within 24 hours, but it’s a large US company.',
   'dns.info.system':
     'Your provider’s or router’s DNS, unencrypted: they see which sites you open. Needed for Wi-Fi with a sign-in page (hotels, airports).',
+  'prot.title': 'Tracking protection',
+  'prot.lead':
+    'On every site except the ones where you turned protection off (the shield in the address bar). If a site breaks, try it there first.',
+  'prot.cleanLinks': 'Clean links',
+  'prot.cleanLinks.hint':
+    'Removes tracking parameters from addresses (utm_…, fbclid, gclid and the like) before the page opens.',
+  'prot.thirdPartyCookies': 'Block third-party cookies',
+  'prot.thirdPartyCookies.hint':
+    'Counters, like buttons and ads embedded in a page can’t follow you from site to site. Sign-in through an embedded window may need the site’s protection off.',
+  'prot.clientHints': 'Hide device details',
+  'prot.clientHints.hint': 'Sites don’t get the exact system version, processor architecture or device model.',
+  'prot.fingerprint': 'Fingerprinting protection',
+  'prot.fingerprint.hint':
+    'Canvas, WebGL and audio get faint noise of their own for every site, and the graphics card and hardware look generic: sites can’t match your visits by your device.',
   'dlSettings.title': 'Where to save files',
   'dlSettings.folder': 'To a folder',
   'dlSettings.folderHint':

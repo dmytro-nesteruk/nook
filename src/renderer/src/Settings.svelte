@@ -6,6 +6,8 @@
     DNS_NAMES,
     DNS_PROVIDERS,
     type DnsProvider,
+    PROTECTIONS,
+    type Protection,
     type SettingsSection,
     type SettingsState,
   } from '../../shared/types'
@@ -44,6 +46,8 @@
   ]
 
   const dnsInfo = (provider: DnsProvider): MessageKey => `dns.info.${provider}`
+  const protName = (key: Protection): MessageKey => `prot.${key}`
+  const protHint = (key: Protection): MessageKey => `prot.${key}.hint`
 
   /** Time of the last update check, in the interface language. */
   const checkedAt = (ms: number): string =>
@@ -292,6 +296,24 @@
                 <span>
                   <span class="title">{provider === 'system' ? t('dns.system') : DNS_NAMES[provider]}</span>
                   <span class="hint">{t(dnsInfo(provider))}</span>
+                </span>
+              </label>
+            {/each}
+          </div>
+
+          <h2 class="next">{t('prot.title')}</h2>
+          <p class="lead">{t('prot.lead')}</p>
+          <div class="options">
+            {#each PROTECTIONS as key (key)}
+              <label class="option" class:checked={s.protection[key]}>
+                <input
+                  type="checkbox"
+                  checked={s.protection[key]}
+                  onchange={(e) => cmd({ type: 'setProtection', key, on: e.currentTarget.checked })}
+                />
+                <span>
+                  <span class="title">{t(protName(key))}</span>
+                  <span class="hint">{t(protHint(key))}</span>
                 </span>
               </label>
             {/each}
