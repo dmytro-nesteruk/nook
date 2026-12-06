@@ -136,7 +136,7 @@
 
   .allow {
     background: var(--ws);
-    color: #fff;
+    color: var(--on-ws, #fff);
   }
 
   .allow:hover {

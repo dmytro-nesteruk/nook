@@ -5,7 +5,7 @@
   import { isMac } from './lib/platform'
   import { bgIn, bgOut } from './lib/space-switch'
   import { app, cmd } from './lib/state.svelte'
-  import { GRAIN_STRENGTH, background, grain } from './lib/theme'
+  import { GRAIN_STRENGTH, background, grain, inkOn } from './lib/theme'
 
   const s = $derived(app.s)
   const ws = $derived(s ? (s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]) : null)
@@ -74,6 +74,7 @@
     class:still={s.reducedMotion}
     class:frost={ws.frost}
     style:--ws={ws.color}
+    style:--on-ws={inkOn(ws.color)}
     style:--sidebar-width="{sidebarWidth}px"
     style:--slide="{SIDEBAR_SLIDE_MS}ms"
   >

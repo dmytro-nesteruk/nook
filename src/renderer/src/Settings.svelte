@@ -13,6 +13,7 @@
     type SettingsState,
   } from '../../shared/types'
   import Icon from './components/Icon.svelte'
+  import { ARC_PATH } from './lib/arc'
   import { currentLang, setLang, t } from './lib/i18n.svelte'
   import { isMac } from './lib/platform'
 
@@ -68,9 +69,6 @@
   const folder = $derived(s ? (s.downloads.dir ?? s.systemDownloadsDir) : '')
 
   // Import from Arc: which spaces are chosen (all, for each newly opened file) and whether to take open tabs.
-  const ARC_PATH = isMac
-    ? '~/Library/Application Support/Arc'
-    : '%LOCALAPPDATA%\\Packages\\TheBrowserCompany.Arc_…\\LocalCache\\Local\\Arc'
   let arcChosen = $state<string[]>([])
   let arcUnpinned = $state(false)
   const arcPreview = $derived(s?.arc.status === 'preview' ? s.arc : null)

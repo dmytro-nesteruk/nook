@@ -25,12 +25,13 @@ export default defineConfig({
     build: {
       rollupOptions: {
         // Pages: the window UI, the overlay above the site (find, palette), the settings window,
-        // the mini window bar.
+        // the mini window bar, the welcome / What's new screen.
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
           mini: resolve(__dirname, 'src/renderer/mini.html'),
+          intro: resolve(__dirname, 'src/renderer/intro.html'),
         },
       },
     },

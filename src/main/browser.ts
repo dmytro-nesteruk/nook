@@ -36,6 +36,7 @@ import {
   COLORS,
   DNS_PROVIDERS,
   GLASS_MAX,
+  INTRO_SETTINGS_COMMANDS,
   MAX_COLORS,
   PERMISSION_KEYS,
   PROTECTIONS,
@@ -59,6 +60,7 @@ import type {
   DnsProvider,
   DownloadSettings,
   Folder,
+  IntroState,
   PaletteAction,
   PaletteArchived,
   PaletteTab,
@@ -92,6 +94,7 @@ import { contentsOf, folderTree, normalizeFolders, placePinned } from './folders
 import { BASE_BG, canGlass, canMica, setGlass } from './glass'
 import { HTTPS_TIMEOUT_MS, allowHttp, failNextRequest, wasUpgraded } from './https'
 import { currentLang, setLanguage, systemLang, tr } from './i18n'
+import { IntroWindow } from './intro'
 import { buildAppMenu } from './menus'
 import { MiniWindow } from './mini-window'
 import { Overlay } from './overlay'
@@ -225,6 +228,7 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
     protection: { ...PROTECTIONS_DEFAULT },
     downloads: { ask: false, dir: null },
     archiveAfter: ARCHIVE_DEFAULT,
+    welcomed: false,
     language,
   }
 }
@@ -378,6 +382,8 @@ function sanitize(raw: Json): PersistedState {
       dir: isStr(raw.downloads?.dir) && isAbsolute(raw.downloads.dir) ? raw.downloads.dir : null,
     },
     archiveAfter: isArchiveAfter(raw.archiveAfter) ? raw.archiveAfter : ARCHIVE_DEFAULT,
+    // A profile from before the welcome screen has been in use already: no welcome for it.
+    welcomed: raw.welcomed !== false,
     window: validBounds ? { x: b.x, y: b.y, width: b.width, height: b.height } : undefined,
     windowMaximized: !!raw.windowMaximized,
     language,
@@ -390,7 +396,7 @@ export class Browser {
   private readonly views = new Map<string, ViewRecord>()
   private readonly closed: { wsId: string; url: string }[] = []
   /** Auto-archived tabs (archive.ts). */
-  private readonly archive = new Archive(() => this.settingsWin.push())
+  private readonly archive = new Archive(() => this.pushSettings())
   private peek = false
   /** Where the page starts (x) the last time it was laid out without a slide; -1: not yet. */
   private sidebarX = -1
@@ -421,6 +427,12 @@ export class Browser {
   private finder: Finder | null = null
   private palette: Palette | null = null
   private capture: Capture | null = null
+  /** The welcome / What's new window (intro.ts). */
+  private readonly intro = new IntroWindow(
+    () => this.win,
+    (mode) => this.introClosed(mode),
+    () => void this.refreshDefaultBrowser(),
+  )
   /** The tab being dragged from the list while the drop zones are shown over the page. */
   private dropping: string | null = null
   private readonly settingsWin = new SettingsWindow(
@@ -446,7 +458,7 @@ export class Browser {
     confirmInstall: (request) => this.confirmExtensionInstall(request),
     changed: () => {
       this.changed(false)
-      this.settingsWin.push()
+      this.pushSettings()
     },
   })
   /** Last pane rectangles sent to the UI (see layout). */
@@ -464,7 +476,7 @@ export class Browser {
   /** Self-update: a card in the sidebar and the "General" section in settings. */
   private readonly updater = new Updater(() => {
     this.changed(false)
-    this.settingsWin.push()
+    this.pushSettings()
   })
 
   async start(): Promise<void> {
@@ -493,6 +505,7 @@ export class Browser {
     // Tabs that went stale while Nook was closed go to the archive right away, the rest when their time comes.
     this.sweepArchive()
     setInterval(() => this.sweepArchive(), ARCHIVE_SWEEP_MS)
+    if (!this.state.welcomed) this.showIntro('welcome')
   }
 
   /** The main window (and not a mini or settings window): menus.ts. */
@@ -1054,6 +1067,12 @@ export class Browser {
     if (!this.win || !msg || typeof msg !== 'object') return
     const c = msg as Command
     // The overlay may only control find and the palette.
+    if (this.intro.isSender(sender)) {
+      if (c.type === 'introDone') this.intro.close()
+      // The welcome's steps: the same settings as the settings window, a few of them.
+      else if ((INTRO_SETTINGS_COMMANDS as readonly string[]).includes(c.type)) this.handleSettings(c)
+      return
+    }
     if (this.overlay?.isSender(sender)) {
       if (c.type === 'find' && isStr(c.text))
         this.finder?.search(c.text, c.dir === 1 || c.dir === -1 ? c.dir : undefined)
@@ -2280,13 +2299,20 @@ export class Browser {
     const status = await defaultBrowserStatus()
     if (status === this.defaultBrowser) return
     this.defaultBrowser = status
-    this.settingsWin.push()
+    this.pushSettings()
   }
 
   /** Saves a settings change and shows it in the settings window. */
   private settingsChanged(): void {
     this.changed()
+    this.pushSettings()
+  }
+
+  /** The settings went to the windows that show them: settings, and the welcome. */
+  private pushSettings(): void {
     this.settingsWin.push()
+    const mode = this.intro.mode
+    if (mode) this.showIntro(mode)
   }
 
   /** Switches the interface language everywhere: menus, sidebar, settings, mini windows. */
@@ -2297,6 +2323,27 @@ export class Browser {
     Menu.setApplicationMenu(buildAppMenu(this))
     this.pushMinis()
     this.settingsChanged()
+  }
+
+  // ---------- Welcome / What's new ----------
+
+  /** Opens the window, or brings it up to date (the language changed). */
+  private showIntro(mode: IntroState['mode']): void {
+    const { color, colors, tint, grain, glass } = this.activeWs()
+    this.intro.open({
+      mode,
+      lang: currentLang(),
+      version: app.getVersion(),
+      settings: this.settingsState(),
+      theme: { color, colors, tint, grain, glass },
+    })
+  }
+
+  /** Closed by its button or the ✕: the welcome counts as seen either way. */
+  private introClosed(mode: IntroState['mode']): void {
+    if (mode !== 'welcome' || this.state.welcomed) return
+    this.state.welcomed = true
+    this.changed()
   }
 
   /** A tracking protection on or off (protection.ts): for the next requests and pages. */
@@ -2344,7 +2391,7 @@ export class Browser {
   private handleSettings(c: Command): void {
     switch (c.type) {
       case 'settingsReady':
-        return this.settingsWin.push()
+        return this.pushSettings()
       case 'makeDefaultBrowser':
         makeDefaultBrowser()
         // macOS answers right in its dialog: check again a moment later (focus also triggers it).
@@ -2388,7 +2435,7 @@ export class Browser {
         return
       case 'arcReset':
         this.arc = { state: { status: 'idle' }, spaces: [] }
-        return this.settingsWin.push()
+        return this.pushSettings()
     }
   }
 
@@ -2396,7 +2443,8 @@ export class Browser {
 
   /** The user picks Arc's StorableSidebar.json (Nook doesn't look for it on its own). */
   private async arcChoose(): Promise<void> {
-    const parent = this.settingsWin.window ?? this.win
+    // Over the window it was asked from: the welcome, or settings.
+    const parent = this.intro.window ?? this.settingsWin.window ?? this.win
     if (!parent) return
     const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
       title: tr('arc.chooseTitle'),
@@ -2416,7 +2464,7 @@ export class Browser {
     } catch {
       this.arc = { state: { status: 'error' }, spaces: [] }
     }
-    this.settingsWin.push()
+    this.pushSettings()
   }
 
   /** Adds the chosen Arc spaces as new spaces (before the temporary one); nothing existing changes. */
@@ -2441,7 +2489,7 @@ export class Browser {
     this.arc = { state: { status: 'done', spaces, tabs }, spaces: [] }
     this.changed()
     this.pushMinis()
-    this.settingsWin.push()
+    this.pushSettings()
   }
   /** Adds a site to exceptions or removes it, and reloads its tabs in the active space. */
   private toggleAdblock(site: string): void {

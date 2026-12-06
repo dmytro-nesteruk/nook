@@ -212,6 +212,8 @@ export interface PersistedState {
   protection: Protections
   downloads: DownloadSettings
   archiveAfter: ArchiveAfter
+  /** The welcome screen was shown (main/intro.ts): only a brand-new profile hasn't seen it. */
+  welcomed: boolean
   /** Interface language; 'system' follows Windows. */
   language: LangSetting
   window?: WindowBounds
@@ -468,6 +470,9 @@ export type Command =
   | { type: 'updateInstall' }
   /** Hide the update card until the next version (sidebar). */
   | { type: 'updateDismiss' }
+  // Welcome / What's new screen (intro.html):
+  /** Close the screen: the welcome is done (or skipped), the notes are read. */
+  | { type: 'introDone' }
   // Mini window commands (apply only to the mini window they came from):
   | { type: 'miniReady' }
   | { type: 'miniNavigate'; input: string }
@@ -567,6 +572,33 @@ export interface CaptureRect {
   width: number
   height: number
 }
+
+/** The welcome window or "What's new" (main/intro.ts, Intro.svelte). */
+export interface IntroState {
+  mode: 'welcome' | 'whatsnew'
+  lang: Lang
+  /** The version running now. */
+  version: string
+  /** The settings the welcome's steps change (the same as the settings window gets). */
+  settings: Omit<SettingsState, 'section' | 'openSeq'>
+  /** The active space's colors: the window's side panel is painted with them. */
+  theme: SpaceTheme
+}
+
+/** A space's look: its accent, gradient, tint, grain (renderer lib/theme.ts). */
+export type SpaceTheme = Pick<Workspace, 'color' | 'colors' | 'tint' | 'grain' | 'glass'>
+
+/** The settings commands the welcome window may send too. */
+export const INTRO_SETTINGS_COMMANDS = [
+  'setLanguage',
+  'setDns',
+  'setProtection',
+  'setArchiveAfter',
+  'makeDefaultBrowser',
+  'arcChoose',
+  'arcImport',
+  'arcReset',
+] as const
 
 /** What the overlay page receives: the state plus the interface language. */
 export type OverlayMessage = OverlayState & { lang: Lang }

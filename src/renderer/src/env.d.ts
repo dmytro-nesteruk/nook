@@ -1,7 +1,15 @@
 /// <reference types="vite/client" />
 import type { HTMLAttributes } from 'svelte/elements'
 
-import type { AddressMode, Command, MiniState, OverlayMessage, SettingsState, UiState } from '../../shared/types'
+import type {
+  AddressMode,
+  Command,
+  IntroState,
+  MiniState,
+  OverlayMessage,
+  SettingsState,
+  UiState,
+} from '../../shared/types'
 
 // Extension buttons (web component from electron-chrome-extensions, inserted by preload).
 declare module 'svelte/elements' {
@@ -23,6 +31,7 @@ declare global {
       on(channel: 'overlay', fn: (state: OverlayMessage) => void): void
       on(channel: 'settings', fn: (state: SettingsState) => void): void
       on(channel: 'mini', fn: (state: MiniState) => void): void
+      on(channel: 'intro', fn: (state: IntroState) => void): void
     }
   }
 }

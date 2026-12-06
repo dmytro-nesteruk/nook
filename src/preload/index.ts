@@ -14,6 +14,7 @@ const CHANNELS = new Set([
   'overlay',
   'settings',
   'mini',
+  'intro',
 ])
 
 contextBridge.exposeInMainWorld('nook', {
@@ -27,7 +28,7 @@ contextBridge.exposeInMainWorld('nook', {
 })
 
 // Extension buttons (<browser-action-list>) are only in the main window's sidebar.
-// Nook's other pages (overlay, settings, mini window) don't have them.
+// Nook's other pages (overlay, settings, mini window, welcome screen) don't have them.
 // (The preload is type-checked with Node types and no DOM, so we get location via globalThis.)
 const { pathname } = (globalThis as unknown as { location: { pathname: string } }).location
-if (!/\/(overlay|settings|mini)\.html$/.test(pathname)) injectBrowserAction()
+if (!/\/(overlay|settings|mini|intro)\.html$/.test(pathname)) injectBrowserAction()

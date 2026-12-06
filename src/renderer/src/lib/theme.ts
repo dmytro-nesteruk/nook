@@ -1,17 +1,17 @@
 // A space's colors in the interface: the window background (a plain tint or an Arc-style gradient),
 // grain and glass, the swatch in the space bar, and the color wheel's coordinates.
-import { TINT_DEFAULT, type Workspace } from '../../../shared/types'
+import { type SpaceTheme, TINT_DEFAULT } from '../../../shared/types'
 
 /** The window's dark base that the space's colors tint. */
 const BASE = '#121116'
 
-const colorsOf = (ws: Workspace): string[] => (ws.colors && ws.colors.length > 1 ? ws.colors : [ws.color])
+const colorsOf = (ws: SpaceTheme): string[] => (ws.colors && ws.colors.length > 1 ? ws.colors : [ws.color])
 
 /**
  * The window background: the color mixed into the dark base; with several colors, a diagonal
  * gradient. Glass: that much of it is see-through (the system blurs the desktop under it).
  */
-export function background(ws: Workspace): string {
+export function background(ws: SpaceTheme): string {
   const pct = Math.round((ws.tint ?? TINT_DEFAULT) * 100)
   const opaque = Math.round((1 - (ws.glass ?? 0)) * 100)
   const mixed = colorsOf(ws).map((c) => {
@@ -59,7 +59,7 @@ export function grain(): { url: string; size: number } {
  * The space's swatch (space bar circle, header dot): its color, or its gradient. pct below 100: that
  * much of the color over transparency (an inactive space's circle).
  */
-export function swatch(ws: Workspace, pct = 100): string {
+export function swatch(ws: SpaceTheme, pct = 100): string {
   const colors = colorsOf(ws).map((c) => (pct >= 100 ? c : `color-mix(in oklab, ${c} ${pct}%, transparent)`))
   return colors.length === 1 ? colors[0] : `linear-gradient(135deg, ${colors.join(', ')})`
 }
@@ -97,4 +97,29 @@ export function hexToHs(hex: string): { h: number; s: number } {
     else h = (r - g) / d + 4
   }
   return { h: (h * 60 + 360) % 360, s: Math.min(1, s) }
+}
+
+// ---------- Text on the accent ----------
+
+/** A color's relative luminance (WCAG 2), 0 (black) to 1 (white). */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Dark text for light accents. */
+const INK_DARK = '#16151a'
+
+/** The least contrast white text may have on the accent (WCAG asks 3:1 of large text and controls). */
+const WHITE_MIN_CONTRAST = 2.9
+
+/**
+ * The text color for a button filled with the space's accent: white while it reads (violet, red,
+ * pink), dark on light accents (teal, amber, sky blue…) where it wouldn't.
+ */
+export function inkOn(hex: string): string {
+  return 1.05 / (luminance(hex) + 0.05) >= WHITE_MIN_CONTRAST ? '#fff' : INK_DARK
 }
