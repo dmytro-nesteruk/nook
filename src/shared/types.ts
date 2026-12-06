@@ -13,6 +13,24 @@ export interface Tab {
   pinnedUrl?: string
   /** The folder of a pinned tab (none: the top level of the pinned section). */
   folderId?: string
+  /** When the tab was last on screen (ms): auto-archive counts from it (main/archive.ts). */
+  lastSeen?: number
+}
+
+/** Auto-archive: how long an unpinned tab may stay unseen before it is archived (main/archive.ts). */
+export const ARCHIVE_AFTER = ['12h', '24h', '7d', '30d', 'never'] as const
+export type ArchiveAfter = (typeof ARCHIVE_AFTER)[number]
+
+/** A tab that was archived: enough to bring it back. */
+export interface ArchivedTab {
+  id: string
+  url: string
+  title: string
+  favicon: string | null
+  /** The space it was in (it returns there, if the space still exists). */
+  wsId: string
+  /** When it was archived (ms). */
+  archivedAt: number
 }
 
 /** A folder in the pinned section (src/main/folders.ts). */
@@ -193,6 +211,7 @@ export interface PersistedState {
   dns: DnsProvider
   protection: Protections
   downloads: DownloadSettings
+  archiveAfter: ArchiveAfter
   /** Interface language; 'system' follows Windows. */
   language: LangSetting
   window?: WindowBounds

@@ -77,6 +77,7 @@ import type {
 } from '../shared/types'
 import { allowlistEntry, onBlocked, setAllowlist } from './adblock'
 import { type ArcSpace, parseArc, summarize, toWorkspace } from './arc-import'
+import { ARCHIVE_DEFAULT, Archive, dueTabs, isArchiveAfter } from './archive'
 import { Capture, type ShotKind } from './capture'
 import { defaultBrowserStatus, makeDefaultBrowser } from './default-browser'
 import { applyDns } from './dns'
@@ -107,6 +108,8 @@ const IS_MAC = process.platform === 'darwin'
 const GAP = 8
 const RADIUS = 10
 const CLOSED_LIMIT = 25
+/** How often stale tabs are looked for (auto-archive, archive.ts). */
+const ARCHIVE_SWEEP_MS = 60_000
 /** How often to update the blocked counter in the UI. */
 const BLOCKED_FLUSH_MS = 500
 /** Limit of unique URLs per page (protection against sites that generate endless URLs). */
@@ -219,6 +222,7 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
     dns: 'quad9',
     protection: { ...PROTECTIONS_DEFAULT },
     downloads: { ask: false, dir: null },
+    archiveAfter: ARCHIVE_DEFAULT,
     language,
   }
 }
@@ -324,6 +328,7 @@ function sanitize(raw: Json): PersistedState {
               pinned: !!t.pinned,
               pinnedUrl: t.pinned ? (isStr(t.pinnedUrl) ? t.pinnedUrl : t.url) : undefined,
               folderId: t.pinned && isStr(t.folderId) ? t.folderId : undefined,
+              lastSeen: Number.isFinite(t.lastSeen) ? t.lastSeen : undefined,
             }))
         : [],
     }))
@@ -370,6 +375,7 @@ function sanitize(raw: Json): PersistedState {
       ask: !!raw.downloads?.ask,
       dir: isStr(raw.downloads?.dir) && isAbsolute(raw.downloads.dir) ? raw.downloads.dir : null,
     },
+    archiveAfter: isArchiveAfter(raw.archiveAfter) ? raw.archiveAfter : ARCHIVE_DEFAULT,
     window: validBounds ? { x: b.x, y: b.y, width: b.width, height: b.height } : undefined,
     windowMaximized: !!raw.windowMaximized,
     language,
@@ -381,6 +387,8 @@ export class Browser {
   private readonly state: PersistedState = sanitize(store.load())
   private readonly views = new Map<string, ViewRecord>()
   private readonly closed: { wsId: string; url: string }[] = []
+  /** Auto-archived tabs (archive.ts). */
+  private readonly archive = new Archive()
   private peek = false
   /** Where the page starts (x) the last time it was laid out without a slide; -1: not yet. */
   private sidebarX = -1
@@ -480,6 +488,9 @@ export class Browser {
     const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
     if (tab) this.ensureView(ws, tab)
     this.layout()
+    // Tabs that went stale while Nook was closed go to the archive right away, the rest when their time comes.
+    this.sweepArchive()
+    setInterval(() => this.sweepArchive(), ARCHIVE_SWEEP_MS)
   }
 
   /** The main window (and not a mini or settings window): menus.ts. */
@@ -556,6 +567,7 @@ export class Browser {
       this.state.window = win.getNormalBounds()
       this.state.windowMaximized = win.isMaximized()
       store.saveNow(this.persisted())
+      this.archive.flush()
     })
     win.on('closed', () => {
       this.win = null
@@ -1416,6 +1428,11 @@ export class Browser {
   activateTab(tabId: string): void {
     const hit = this.find(tabId)
     if (!hit) return
+    // The tab that stops being active was seen until now; the new one from now.
+    const now = Date.now()
+    const prev = hit.ws.tabs.find((t) => t.id === hit.ws.activeTabId)
+    if (prev) prev.lastSeen = now
+    hit.tab.lastSeen = now
     this.state.activeWorkspaceId = hit.ws.id
     hit.ws.activeTabId = tabId
     const view = this.ensureView(hit.ws, hit.tab)
@@ -1484,6 +1501,41 @@ export class Browser {
     if (!ws.tabs.some((t) => t.id === ws.activeTabId)) ws.activeTabId = null
     this.layout()
     this.changed()
+  }
+
+  /**
+   * Tabs of a space that aren't archived now, however old: its active tab (it is what the space shows),
+   * tabs in split views, tabs playing sound.
+   */
+  private keptTabs(ws: Workspace): Set<string> {
+    const kept = new Set<string>(ws.splits.flatMap((s) => s.tabs))
+    if (ws.activeTabId) kept.add(ws.activeTabId)
+    for (const t of ws.tabs) if (this.views.get(t.id)?.wc.isCurrentlyAudible()) kept.add(t.id)
+    return kept
+  }
+
+  /** Auto-archive (archive.ts): stale unpinned tabs are closed and go to the archive. */
+  private sweepArchive(): void {
+    const now = Date.now()
+    let archived = false
+    for (const ws of this.state.workspaces) {
+      const kept = this.keptTabs(ws)
+      // Kept tabs count as seen now; a tab without a time (new, imported) starts counting now.
+      for (const t of ws.tabs) if (kept.has(t.id) || t.lastSeen === undefined) t.lastSeen = now
+      const due = dueTabs(ws, this.state.archiveAfter, now, (t) => kept.has(t.id))
+      for (const tab of due) {
+        this.archive.add(ws.id, tab, now)
+        this.destroyView(tab.id)
+      }
+      if (due.length) {
+        ws.tabs = ws.tabs.filter((t) => !due.includes(t))
+        archived = true
+      }
+    }
+    if (archived) {
+      this.layout()
+      this.changed()
+    }
   }
 
   reopenClosed(): void {
@@ -2010,6 +2062,7 @@ export class Browser {
     this.state.workspaces = this.state.workspaces.filter((w) => w !== ws)
     // Otherwise Ctrl+Shift+T would open URLs from the deleted space in another one.
     this.closed.splice(0, this.closed.length, ...this.closed.filter((c) => c.wsId !== id))
+    this.archive.forget(id)
     if (this.state.activeWorkspaceId === id) this.switchWorkspace(this.state.workspaces[0].id)
     if (last) await this.deleteProfile(ws)
     this.layout()
