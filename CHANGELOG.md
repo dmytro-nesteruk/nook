@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/dmytro-nesteruk/nook/compare/v0.7.0...v0.8.0) (2026-12-06)
+
+### Features
+
+* **capture:** screenshot mode with area selection and a card ([30c96eb](https://github.com/dmytro-nesteruk/nook/commit/30c96eb50f257271cb00f4f16a407d4e34ad36c9))
+* **capture:** screenshots of the visible part and the whole page ([0e4fa97](https://github.com/dmytro-nesteruk/nook/commit/0e4fa97355739e5787f8129f5f63cd2726fa9f70))
+* **site:** site controls panel beside the shield ([f08b63d](https://github.com/dmytro-nesteruk/nook/commit/f08b63d0bbef1a87cd8a1aa0f84363e33a6c6b9a))
+* **site:** site permissions in the site panel ([5f845b9](https://github.com/dmytro-nesteruk/nook/commit/5f845b93ed7ce5e87624ca3836f86a5555b18740))
+* **ui:** animate the site panel, screenshot mode and card ([88c3432](https://github.com/dmytro-nesteruk/nook/commit/88c3432f7eeb64c2a82bf35b752d1dc9ea663310))
+
+### Bug Fixes
+
+* **capture:** scroll the page in screenshot mode ([f6b03da](https://github.com/dmytro-nesteruk/nook/commit/f6b03dace387cb9b087e780d7ea25cb3417b726d))
+
 ## [0.7.0](https://github.com/dmytro-nesteruk/nook/compare/v0.6.0...v0.7.0) (2026-12-06)
 
 ### Features
