@@ -3,6 +3,7 @@
   // preview in the page's corner for a few seconds, with "Save". Hovering keeps it.
   import type { OverlayState } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
+  import { leaveMs, riseIn } from '../lib/pop'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
@@ -12,20 +13,31 @@
   const STAY_MS = 6000
   const SAVED_MS = 2000
 
+  const cardIn = riseIn()
+
   let hover = $state(false)
   let saving = $state(false)
+  /** Playing its way out (then the main process hides the overlay). */
+  let leaving = $state(false)
+
+  function dismiss(): void {
+    if (leaving) return
+    leaving = true
+    setTimeout(() => cmd({ type: 'shotClose' }), leaveMs())
+  }
 
   // The timer restarts with every new state (a new screenshot, "Saved") and doesn't run while the
   // cursor is on the card or the save dialog is open.
   $effect(() => {
     void s.seq
     saving = false
+    leaving = false
   })
   $effect(() => {
     void s.seq
     const ms = s.saved ? SAVED_MS : STAY_MS
     if (hover || saving) return
-    const timer = setTimeout(() => cmd({ type: 'shotClose' }), ms)
+    const timer = setTimeout(dismiss, ms)
     return () => clearTimeout(timer)
   })
 
@@ -35,7 +47,14 @@
   }
 </script>
 
-<div class="card" role="status" onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)}>
+<div
+  class="card"
+  class:leaving
+  in:cardIn
+  role="status"
+  onpointerenter={() => (hover = true)}
+  onpointerleave={() => (hover = false)}
+>
   <img src={s.preview} alt="" />
   <div class="row">
     <span class="done" title={`${s.width} × ${s.height}`}>
@@ -45,12 +64,7 @@
     {#if !s.saved}
       <button class="save" disabled={saving} onclick={save}>{t('shot.save')}</button>
     {/if}
-    <button
-      class="close"
-      title={t('shot.close')}
-      aria-label={t('shot.close')}
-      onclick={() => cmd({ type: 'shotClose' })}
-    >
+    <button class="close" title={t('shot.close')} aria-label={t('shot.close')} onclick={dismiss}>
       <Icon name="close" size={14} />
     </button>
   </div>
@@ -71,6 +85,21 @@
     border: 1px solid rgba(255, 255, 255, 0.1);
     background: #24222b;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    transform-origin: bottom right;
+  }
+
+  .card.leaving {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+    transition:
+      opacity 0.15s,
+      transform 0.15s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card.leaving {
+      transition: none;
+    }
   }
 
   img {

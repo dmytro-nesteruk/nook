@@ -4,6 +4,7 @@
   // taken by the main process from the page's view: nothing of this overlay gets into it.
   import type { CaptureKey, OverlayState } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
+  import { dimIn, riseIn } from '../lib/pop'
   import { cmd } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
@@ -49,6 +50,9 @@
     if (r && r.width >= MIN && r.height >= MIN) cmd({ type: 'capture', kind: 'area', rect: r })
   }
 
+  /** The bar is centred by its transform: the transition keeps that. */
+  const barIn = riseIn('translateX(-50%)')
+
   const clamp = (v: number, max: number): number => Math.min(Math.max(v, 0), max)
 
   // The overlay covers the page, so its wheel and scrolling keys are passed on to it: the area to
@@ -91,6 +95,7 @@
 <svelte:window {onkeydown} />
 
 <div
+  in:dimIn
   class="layer"
   class:selecting={!!rect}
   role="presentation"
@@ -113,7 +118,7 @@
   {/if}
 </div>
 
-<div class="bar" class:hidden={!!rect}>
+<div class="bar" class:hidden={!!rect} in:barIn>
   <span class="hint">{t('capture.hint')}</span>
   <button onclick={() => cmd({ type: 'capture', kind: 'visible' })}>
     <Icon name="maximize" size={14} />
@@ -192,6 +197,7 @@
   /* Out of the way while dragging (an area can go under it). */
   .bar.hidden {
     opacity: 0;
+    transition: opacity 0.12s;
     pointer-events: none;
   }
 

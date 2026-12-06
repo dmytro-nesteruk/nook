@@ -6,6 +6,7 @@
 
   import type { SiteAction, Tab, UiState } from '../../../shared/types'
   import { t } from '../lib/i18n.svelte'
+  import { popIn, popOut } from '../lib/pop'
   import { cmd } from '../lib/state.svelte'
   import Icon, { type IconName } from './Icon.svelte'
 
@@ -66,7 +67,16 @@
   }
 </script>
 
-<div class="panel" bind:this={root} role="dialog" aria-label={t('site.controls')} tabindex="-1" {onkeydown}>
+<div
+  class="panel"
+  in:popIn
+  out:popOut
+  bind:this={root}
+  role="dialog"
+  aria-label={t('site.controls')}
+  tabindex="-1"
+  {onkeydown}
+>
   <div class="actions">
     {#each actions as a (a.action)}
       <button
@@ -121,6 +131,8 @@
     background: color-mix(in oklab, var(--ws) 12%, #1d1c22);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
     outline: none;
+    /* It grows out of its button (the address bar's right end). */
+    transform-origin: top right;
   }
 
   .actions {
