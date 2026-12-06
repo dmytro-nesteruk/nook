@@ -40,6 +40,14 @@ export const en = {
   'ws.deleteDetailShared':
     'All its tabs will be closed. Its profile “{profile}” stays, with its cookies and site data: other spaces use it.',
 
+  'theme.dusk': 'Dusk',
+  'theme.sunset': 'Sunset',
+  'theme.lagoon': 'Lagoon',
+  'theme.apricot': 'Apricot',
+  'theme.nightSky': 'Night sky',
+  'theme.flamingo': 'Flamingo',
+  'theme.mint': 'Mint',
+  'theme.slate': 'Slate',
   'color.violet': 'Violet',
   'color.red': 'Red',
   'color.teal': 'Teal',

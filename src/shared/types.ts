@@ -625,7 +625,30 @@ export const GLASS_MAX = 0.7
 
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 
-/** Preset space colors (new spaces cycle through them; the color picker offers them first). */
+/**
+ * The looks new spaces get, in turn (the first space of a new profile too), and the color picker's
+ * presets: a two-color gradient, a
+ * little stronger tint than a plain color's and a light grain, as Arc's. Each starts with a preset
+ * color (COLORS), which is then the space's accent.
+ */
+export const SPACE_THEMES: readonly { name: MessageKey; colors: [string, string]; tint: number; grain: number }[] = [
+  { name: 'theme.dusk', colors: ['#7c5cff', '#e0559f'], tint: 0.36, grain: 0.25 },
+  { name: 'theme.sunset', colors: ['#ff5d6c', '#f5a524'], tint: 0.34, grain: 0.25 },
+  { name: 'theme.lagoon', colors: ['#22c3b3', '#3a7bf0'], tint: 0.34, grain: 0.25 },
+  { name: 'theme.apricot', colors: ['#f5a524', '#f0509a'], tint: 0.32, grain: 0.25 },
+  { name: 'theme.nightSky', colors: ['#3aa8f0', '#7c5cff'], tint: 0.36, grain: 0.25 },
+  { name: 'theme.flamingo', colors: ['#f0509a', '#ff8a4c'], tint: 0.34, grain: 0.25 },
+  { name: 'theme.mint', colors: ['#7cc46a', '#22c3b3'], tint: 0.32, grain: 0.25 },
+  { name: 'theme.slate', colors: ['#9aa0aa', '#5b7ba8'], tint: 0.36, grain: 0.25 },
+]
+
+/** The look of the n-th new space (from 0): its color and theme fields. */
+export function spaceTheme(n: number): Pick<Workspace, 'color' | 'colors' | 'tint' | 'grain'> {
+  const t = SPACE_THEMES[n % SPACE_THEMES.length]
+  return { color: t.colors[0], colors: [...t.colors], tint: t.tint, grain: t.grain }
+}
+
+/** Preset space colors: Arc import's fallbacks and the colors' names. */
 export const COLORS = [
   { key: 'color.violet', value: '#7c5cff' },
   { key: 'color.red', value: '#ff5d6c' },

@@ -39,6 +39,14 @@ export const uk: Messages = {
   'ws.deleteDetailShared':
     'Буде закрито всі його вкладки. Профіль «{profile}» з cookies та даними сайтів лишиться: його використовують інші простори.',
 
+  'theme.dusk': 'Вечір',
+  'theme.sunset': 'Захід сонця',
+  'theme.lagoon': 'Лагуна',
+  'theme.apricot': 'Абрикос',
+  'theme.nightSky': 'Нічне небо',
+  'theme.flamingo': 'Фламінго',
+  'theme.mint': 'М’ята',
+  'theme.slate': 'Графіт',
   'color.violet': 'Фіолетовий',
   'color.red': 'Червоний',
   'color.teal': 'Бірюзовий',

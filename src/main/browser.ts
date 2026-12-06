@@ -50,6 +50,7 @@ import {
   TINT_MAX,
   TINT_MIN,
   isHexColor,
+  spaceTheme,
 } from '../shared/types'
 import type {
   AddressMode,
@@ -214,7 +215,7 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
       {
         id,
         name,
-        color: COLORS[0].value,
+        ...spaceTheme(0),
         activeTabId: null,
         tabs: [],
         profileId: id,
@@ -2031,7 +2032,7 @@ export class Browser {
     const ws: Workspace = {
       id: uid(),
       name: tr('ws.numbered', { n: n + 1 }),
-      color: COLORS[n % COLORS.length].value,
+      ...spaceTheme(n),
       activeTabId: null,
       tabs: [],
       profileId: this.defaultProfileId(),

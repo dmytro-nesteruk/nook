@@ -1,13 +1,13 @@
 <script lang="ts">
   // The space's color picker, as in Arc: under the space's header ("Color…" in the space's menu).
   // Up to 3 dots on a color wheel (more than one: the window background becomes a gradient), the tint,
-  // transparency, grain and the preset colors. Changes show live: they go to the main process at most once a frame.
+  // transparency, grain and the preset looks (gradients, as new spaces get). Changes show live: they go to the main process at most once a frame.
   import { onMount, untrack } from 'svelte'
 
   import {
-    COLORS,
     GLASS_MAX,
     MAX_COLORS,
+    SPACE_THEMES,
     TINT_DEFAULT,
     TINT_MAX,
     TINT_MIN,
@@ -100,11 +100,17 @@
     send()
   }
 
-  function preset(value: string): void {
-    colors = [value]
+  /** A preset look: its gradient, tint and grain (glass and the rest stay). */
+  function preset(p: (typeof SPACE_THEMES)[number]): void {
+    colors = [...p.colors]
+    tint = p.tint
+    grain = p.grain
     selected = 0
     send()
   }
+
+  const isPreset = (p: (typeof SPACE_THEMES)[number]): boolean =>
+    colors.length === p.colors.length && p.colors.every((c, i) => colors[i].toLowerCase() === c)
 
   const close = (): void => {
     app.colorPicker = null
@@ -215,14 +221,14 @@
   </label>
 
   <div class="presets" role="group" aria-label={t('wsColor.presets')}>
-    {#each COLORS as c (c.value)}
+    {#each SPACE_THEMES as p (p.name)}
       <button
         class="swatch"
-        class:selected={colors.length === 1 && colors[0] === c.value}
-        style:background={c.value}
-        title={t(c.key)}
-        aria-label={t(c.key)}
-        onclick={() => preset(c.value)}
+        class:selected={isPreset(p)}
+        style:background="linear-gradient(135deg, {p.colors[0]}, {p.colors[1]})"
+        title={t(p.name)}
+        aria-label={t(p.name)}
+        onclick={() => preset(p)}
       ></button>
     {/each}
   </div>
