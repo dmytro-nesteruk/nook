@@ -1,7 +1,7 @@
 // Browser core: window, spaces, tabs (each tab is a separate WebContentsView).
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 
 import {
@@ -77,7 +77,7 @@ import type {
 } from '../shared/types'
 import { allowlistEntry, onBlocked, setAllowlist } from './adblock'
 import { type ArcSpace, parseArc, summarize, toWorkspace } from './arc-import'
-import { captureFullPage, captureVisible } from './capture'
+import { Capture, type ShotKind } from './capture'
 import { defaultBrowserStatus, makeDefaultBrowser } from './default-browser'
 import { applyDns } from './dns'
 import { Downloads } from './downloads'
@@ -410,6 +410,7 @@ export class Browser {
   private overlay: Overlay | null = null
   private finder: Finder | null = null
   private palette: Palette | null = null
+  private capture: Capture | null = null
   /** The tab being dragged from the list while the drop zones are shown over the page. */
   private dropping: string | null = null
   private readonly settingsWin = new SettingsWindow(
@@ -522,6 +523,12 @@ export class Browser {
     this.overlay = new Overlay(win)
     this.finder = new Finder(this.overlay)
     this.palette = new Palette(this.overlay, () => this.focusPage())
+    this.capture = new Capture(
+      this.overlay,
+      () => this.focusPage(),
+      (image) => this.copyImage(image),
+      (image, name) => this.saveImage(image, name),
+    )
     if (this.state.windowMaximized) win.maximize()
 
     const ui = win.webContents
@@ -555,6 +562,7 @@ export class Browser {
       this.overlay = null
       this.finder = null
       this.palette = null
+      this.capture = null
       this.views.clear()
       // Mini windows have nowhere to move pages to without the main window: close them too.
       for (const mini of [...this.minis]) mini.close()
@@ -687,6 +695,11 @@ export class Browser {
       if (this.htmlFullscreen) this.palette.close(false)
       else this.palette.place(this.pageBounds(win))
     }
+    const capture = this.capture
+    if (capture?.open) {
+      if (this.htmlFullscreen || (capture.contents && capture.contents !== this.activeContents())) capture.close()
+      else capture.place(this.activeBounds(win))
+    }
     if (this.dropping) this.overlay?.place(this.pageBounds(win))
     // The UI draws the active pane's frame between pages: when the layout changes (window size,
     // sidebar) it must receive the new rectangles. Only in a split view: a single page has no frame (and
@@ -705,19 +718,53 @@ export class Browser {
     else this.win?.webContents.focus()
   }
 
-  /**
-   * A screenshot of the active page (in a split view, the active pane) to the clipboard: its visible
-   * part or the whole page. Returns the picture, or null when there is no page to take.
-   */
-  async screenshot(kind: 'visible' | 'full'): Promise<NativeImage | null> {
+  /** Ctrl+Shift+2 (the site panel, the palette): screenshot mode over the active page (capture.ts). */
+  startCapture(): void {
     const wc = this.activeContents()
-    if (!wc || wc.isDestroyed()) return null
-    const image = kind === 'full' ? await captureFullPage(wc) : await captureVisible(wc)
-    if (image.isEmpty()) return null
-    await clipboard.write([
-      new ClipboardItem({ 'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }) }),
-    ])
-    return image
+    if (!this.win || !this.capture || !wc || this.htmlFullscreen) return
+    this.finder?.close(false)
+    this.palette?.close(false)
+    this.capture.start(wc, this.activeBounds(this.win))
+  }
+
+  private async copyImage(image: NativeImage): Promise<void> {
+    const png = new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' })
+    await clipboard.write([new ClipboardItem({ 'image/png': png })])
+  }
+
+  /** "Save" on a screenshot's card: where to is asked, starting in the downloads folder. */
+  private async saveImage(image: NativeImage, name: string): Promise<boolean> {
+    if (!this.win) return false
+    const dir = this.state.downloads.dir ?? app.getPath('downloads')
+    const { canceled, filePath } = await dialog.showSaveDialog(this.win, {
+      defaultPath: join(existsSync(dir) ? dir : app.getPath('downloads'), name),
+      filters: [{ name: 'PNG', extensions: ['png'] }],
+    })
+    if (canceled || !filePath) return false
+    try {
+      await writeFile(filePath, image.toPNG())
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** The bar or a selection in screenshot mode. rect comes from the overlay page: checked here. */
+  private takeCapture(kind: ShotKind, rect: unknown): void {
+    if (!this.win || !this.capture?.contents) return
+    const page = this.activeBounds(this.win)
+    let area: Rectangle | undefined
+    if (kind === 'area') {
+      const r = rect as Partial<Rectangle> | undefined
+      const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : NaN)
+      const x = Math.max(0, n(r?.x))
+      const y = Math.max(0, n(r?.y))
+      const width = Math.min(page.width - x, n(r?.width))
+      const height = Math.min(page.height - y, n(r?.height))
+      if (!(width >= 1 && height >= 1)) return
+      area = { x, y, width, height }
+    }
+    void this.capture.take(kind, page, area)
   }
 
   /** Ctrl+F: opens find on the active page. */
@@ -725,6 +772,7 @@ export class Browser {
     const wc = this.activeContents()
     if (!this.win || !this.finder || !wc || this.htmlFullscreen) return
     this.palette?.close(false)
+    this.capture?.close()
     this.finder.start(wc, this.activeBounds(this.win))
   }
 
@@ -733,6 +781,7 @@ export class Browser {
     if (!this.win || !this.palette || this.htmlFullscreen) return
     if (this.palette.open) return this.palette.close()
     this.finder?.close(false)
+    this.capture?.close()
     const tabs: PaletteTab[] = this.state.workspaces.flatMap((ws) =>
       ws.tabs.map((t) => ({
         id: t.id,
@@ -778,6 +827,13 @@ export class Browser {
       add('pin-tab', tab.pinned ? tr('palette.unpinTab') : tr('palette.pinTab'), () => this.togglePin(tab.id), 'Ctrl+D')
       add('reload', tr('palette.reload'), () => this.reload(false), 'Ctrl+R', tr('palette.reload.kw'))
       add('find', tr('palette.find'), () => this.openFind(), 'Ctrl+F', tr('palette.find.kw'))
+      add(
+        'screenshot',
+        tr('palette.screenshot'),
+        () => this.startCapture(),
+        'Ctrl+Shift+2',
+        tr('palette.screenshot.kw'),
+      )
       add('copy-url', tr('palette.copyUrl'), () => clipboard.writeText(tab.url), undefined, tr('palette.copyUrl.kw'))
       add('zoom-reset', tr('palette.zoomReset'), () => this.zoom(0), 'Ctrl+0', tr('palette.zoomReset.kw'))
       add(
@@ -974,6 +1030,10 @@ export class Browser {
       else if (c.type === 'paletteRun' && isStr(c.id) && ['tab', 'action', 'open'].includes(c.kind))
         this.runPalette(c.kind, c.id)
       else if (c.type === 'paletteClose') this.palette?.close()
+      else if (c.type === 'capture' && ['visible', 'full', 'area'].includes(c.kind)) this.takeCapture(c.kind, c.rect)
+      else if (c.type === 'captureCancel') this.capture?.close(true)
+      else if (c.type === 'shotSave') void this.capture?.saveShot()
+      else if (c.type === 'shotClose') this.capture?.close()
       else if (c.type === 'dropTab' && isStr(c.tabId) && isStr(c.targetId) && (c.side === 'left' || c.side === 'right'))
         this.dropTab(c.tabId, c.targetId, c.side)
       return
@@ -1477,6 +1537,7 @@ export class Browser {
     if (!tab || tab.pinned || !active || active.pinned) return
     this.finder?.close(false)
     this.palette?.close(false)
+    this.capture?.close()
     const page = this.pageBounds(win)
     const panes = [...this.visiblePanes(win)].map(([id, r]) => ({
       tabId: id,
@@ -2078,10 +2139,7 @@ export class Browser {
         return
       }
       case 'screenshot':
-        return this.popup([
-          { label: tr('menu.shotVisible'), click: () => void this.screenshot('visible') },
-          { label: tr('menu.shotFull'), click: () => void this.screenshot('full') },
-        ])
+        return this.startCapture()
     }
   }
 

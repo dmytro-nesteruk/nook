@@ -90,6 +90,9 @@ Skip the hooks once: `LEFTHOOK=0 git commit …`.
 ## How it works
 
 - `src/main/` — main process: window, tabs (each a separate `WebContentsView`), spaces, menu.
+  The button beside the shield in the address bar opens the site panel (as Arc's site controls): pin, screenshot
+  (`capture.ts`: an area, the visible part or the whole page, to the clipboard, and "Save"), copy link, find,
+  the site's tracking protection.
   - `browser.ts` — the core; `split.ts` — split view (up to 3 tabs side by side); `privacy.ts` — session settings; `store.ts` — state persistence; `url.ts` — address bar.
 - `src/preload/` — bridge between the UI and the main process (sites don't get it).
 - `src/renderer/` — sidebar UI in Svelte.
@@ -145,29 +148,30 @@ aren't imported. The format isn't documented: `src/main/arc-import.ts` skips wha
 
 ## Hotkeys
 
-| Keys                      | macOS            | Action                                                |
-| ------------------------- | ---------------- | ----------------------------------------------------- |
-| Ctrl+T                    | ⌘T               | New tab                                               |
-| Ctrl+L                    | ⌘L               | Address bar                                           |
-| Ctrl+W                    | ⌘W               | Close tab (a pinned tab is only unloaded)             |
-| Ctrl+Shift+T              | ⇧⌘T              | Reopen closed tab                                     |
-| Ctrl+Tab / Ctrl+Shift+Tab | ⌃Tab / ⌃⇧Tab     | Next / previous tab                                   |
-| Ctrl+D                    | ⌘D               | Pin / unpin                                           |
-| Ctrl+1…9                  | ⌘1…9             | Go to space                                           |
-| Ctrl+Shift+N              | ⇧⌘N              | Temporary space                                       |
-| Ctrl+Alt+N                | ⌥⌘N              | Mini window                                           |
-| Ctrl+K                    | ⌘K               | Command palette                                       |
-| Ctrl+click on a tab       | ⌘+click on a tab | Show beside the active one (split view)               |
-| Drag a tab onto the page  | (same)           | Put it on that side of the pane (split view, up to 3) |
-| Drag in the pinned area   | (same)           | Reorder, move into / out of a folder (nested)         |
-| Drag the sidebar's edge   | (same)           | Resize it (double-click: the default width)           |
-| Ctrl+F, F3 / Shift+F3     | ⌘F, ⌘G / ⇧⌘G     | Find on page                                          |
-| Ctrl+,                    | ⌘,               | Settings                                              |
-| Ctrl+S                    | ⌘S               | Hide / show sidebar                                   |
-| Ctrl+R, F5 / Ctrl+Shift+R | ⌘R / ⇧⌘R         | Reload / bypass cache                                 |
-| Alt+← / Alt+→             | ⌘[ / ⌘]          | Back / forward                                        |
-| Ctrl+= / Ctrl+- / Ctrl+0  | ⌘= / ⌘- / ⌘0     | Zoom                                                  |
-| F12                       | ⌥⌘I              | Developer tools                                       |
+| Keys                      | macOS            | Action                                                  |
+| ------------------------- | ---------------- | ------------------------------------------------------- |
+| Ctrl+T                    | ⌘T               | New tab                                                 |
+| Ctrl+L                    | ⌘L               | Address bar                                             |
+| Ctrl+W                    | ⌘W               | Close tab (a pinned tab is only unloaded)               |
+| Ctrl+Shift+T              | ⇧⌘T              | Reopen closed tab                                       |
+| Ctrl+Tab / Ctrl+Shift+Tab | ⌃Tab / ⌃⇧Tab     | Next / previous tab                                     |
+| Ctrl+D                    | ⌘D               | Pin / unpin                                             |
+| Ctrl+1…9                  | ⌘1…9             | Go to space                                             |
+| Ctrl+Shift+N              | ⇧⌘N              | Temporary space                                         |
+| Ctrl+Alt+N                | ⌥⌘N              | Mini window                                             |
+| Ctrl+K                    | ⌘K               | Command palette                                         |
+| Ctrl+click on a tab       | ⌘+click on a tab | Show beside the active one (split view)                 |
+| Drag a tab onto the page  | (same)           | Put it on that side of the pane (split view, up to 3)   |
+| Drag in the pinned area   | (same)           | Reorder, move into / out of a folder (nested)           |
+| Drag the sidebar's edge   | (same)           | Resize it (double-click: the default width)             |
+| Ctrl+F, F3 / Shift+F3     | ⌘F, ⌘G / ⇧⌘G     | Find on page                                            |
+| Ctrl+Shift+2              | ⇧⌘2              | Screenshot: an area, the visible part or the whole page |
+| Ctrl+,                    | ⌘,               | Settings                                                |
+| Ctrl+S                    | ⌘S               | Hide / show sidebar                                     |
+| Ctrl+R, F5 / Ctrl+Shift+R | ⌘R / ⇧⌘R         | Reload / bypass cache                                   |
+| Alt+← / Alt+→             | ⌘[ / ⌘]          | Back / forward                                          |
+| Ctrl+= / Ctrl+- / Ctrl+0  | ⌘= / ⌘- / ⌘0     | Zoom                                                    |
+| F12                       | ⌥⌘I              | Developer tools                                         |
 
 ## Roadmap
 

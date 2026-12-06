@@ -403,6 +403,12 @@ export type Command =
   /** Palette: a tab, an action (id) or "open" (id is the entered text) was chosen. */
   | { type: 'paletteRun'; kind: 'tab' | 'action' | 'open'; id: string }
   | { type: 'paletteClose' }
+  /** Screenshot mode (overlay, Capture.svelte): the visible part, the whole page, or an area of the page (DIP). */
+  | { type: 'capture'; kind: 'visible' | 'full' | 'area'; rect?: CaptureRect }
+  | { type: 'captureCancel' }
+  /** The card of the screenshot just taken (overlay, ShotCard.svelte). */
+  | { type: 'shotSave' }
+  | { type: 'shotClose' }
   | { type: 'download'; id: string; action: 'open' | 'show' | 'cancel' }
   | { type: 'downloadsClear' }
   /** Open the settings window (from the main window or the palette). */
@@ -493,7 +499,19 @@ export type OverlayState =
       full: boolean
       color: string
     }
+  /** Screenshot mode over the active page; seq: open counter (resets a selection). */
+  | { mode: 'capture'; seq: number }
+  /** The screenshot just taken (already in the clipboard): a preview (data URL) and whether it was saved. */
+  | { mode: 'shot'; preview: string; width: number; height: number; saved: boolean; seq: number }
   | { mode: null }
+
+/** An area of the page to take, relative to the page's view (DIP). */
+export interface CaptureRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 /** What the overlay page receives: the state plus the interface language. */
 export type OverlayMessage = OverlayState & { lang: Lang }
