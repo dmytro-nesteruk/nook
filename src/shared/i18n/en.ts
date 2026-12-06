@@ -63,6 +63,8 @@ export const en = {
   'menu.closeTab': 'Close tab',
   'menu.address': 'Address bar',
   'menu.palette': 'Command palette',
+  'menu.shotVisible': 'Screenshot of the visible part',
+  'menu.shotFull': 'Screenshot of the whole page',
   'menu.settings': 'Settings',
   'menu.quit': 'Quit',
   'menu.edit': 'Edit',

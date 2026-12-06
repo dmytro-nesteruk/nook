@@ -6,6 +6,7 @@ import { isAbsolute, join } from 'node:path'
 
 import {
   BrowserWindow,
+  ClipboardItem,
   Menu,
   WebContentsView,
   app,
@@ -21,6 +22,7 @@ import type {
   ContextMenuParams,
   MenuItem,
   MenuItemConstructorOptions,
+  NativeImage,
   Rectangle,
   Session,
   WebContents,
@@ -73,6 +75,7 @@ import type {
 } from '../shared/types'
 import { allowlistEntry, onBlocked, setAllowlist } from './adblock'
 import { type ArcSpace, parseArc, summarize, toWorkspace } from './arc-import'
+import { captureFullPage, captureVisible } from './capture'
 import { defaultBrowserStatus, makeDefaultBrowser } from './default-browser'
 import { applyDns } from './dns'
 import { Downloads } from './downloads'
@@ -698,6 +701,21 @@ export class Browser {
     const wc = this.activeContents()
     if (wc) wc.focus()
     else this.win?.webContents.focus()
+  }
+
+  /**
+   * A screenshot of the active page (in a split view, the active pane) to the clipboard: its visible
+   * part or the whole page. Returns the picture, or null when there is no page to take.
+   */
+  async screenshot(kind: 'visible' | 'full'): Promise<NativeImage | null> {
+    const wc = this.activeContents()
+    if (!wc || wc.isDestroyed()) return null
+    const image = kind === 'full' ? await captureFullPage(wc) : await captureVisible(wc)
+    if (image.isEmpty()) return null
+    await clipboard.write([
+      new ClipboardItem({ 'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }) }),
+    ])
+    return image
   }
 
   /** Ctrl+F: opens find on the active page. */

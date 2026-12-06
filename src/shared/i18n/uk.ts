@@ -60,6 +60,8 @@ export const uk: Messages = {
   'menu.closeTab': 'Закрити вкладку',
   'menu.address': 'Адресний рядок',
   'menu.palette': 'Палітра команд',
+  'menu.shotVisible': 'Знімок видимої частини',
+  'menu.shotFull': 'Знімок усієї сторінки',
   'menu.settings': 'Налаштування',
   'menu.quit': 'Вийти',
   'menu.edit': 'Правка',
