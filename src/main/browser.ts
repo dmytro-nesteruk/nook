@@ -2586,6 +2586,14 @@ export class Browser {
       // The temporary space's profile is its own, in memory only.
       ...(ws.temporary ? [] : [{ label: tr('ws.profile'), submenu: this.profileMenuItems(ws) }]),
       { type: 'separator' },
+      {
+        label: tr('folder.new'),
+        click: () => {
+          this.switchWorkspace(id)
+          this.newFolder(ws, null)
+        },
+      },
+      { type: 'separator' },
       ws.temporary
         ? { label: tr('ws.closeTemporary'), click: () => void this.deleteWorkspace(id) }
         : { label: tr('ws.delete'), enabled: this.canDeleteWorkspace(ws), click: () => void this.deleteWorkspace(id) },

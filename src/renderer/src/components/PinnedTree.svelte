@@ -8,6 +8,7 @@
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import FolderItem from './FolderItem.svelte'
+  import Icon from './Icon.svelte'
   import TabItem from './TabItem.svelte'
 
   let { ws, s }: { ws: Workspace; s: UiState } = $props()
@@ -187,6 +188,13 @@
     <div class="hint" class:mark={!!target}>{t('tabs.pinHint')}</div>
   {:else if target?.mark.key === 'end'}
     <div class="end"></div>
+  {:else if !app.dragging}
+    <!-- Once the pinned rows fill the section there's no empty spot left to right-click for a folder:
+         this row shows up when the section is hovered (its place is kept, nothing jumps). -->
+    <button class="add-folder" onclick={() => cmd({ type: 'folderNew', parentId: null })}>
+      <Icon name="plus" size={13} />
+      {t('folder.new')}
+    </button>
   {/if}
 </div>
 
@@ -240,6 +248,38 @@
 
   .hint.mark {
     border-color: color-mix(in oklab, var(--ws) 70%, white);
+  }
+
+  .add-folder {
+    height: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--fg-muted);
+    font-size: 12px;
+    text-align: left;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .tree:hover .add-folder,
+  .add-folder:focus-visible {
+    opacity: 1;
+  }
+
+  .add-folder:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .add-folder {
+      transition: none;
+    }
   }
 
   .end {
