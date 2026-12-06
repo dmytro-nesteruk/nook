@@ -5,6 +5,7 @@
   import { t } from '../lib/i18n.svelte'
   import { app, cmd } from '../lib/state.svelte'
   import { swatch } from '../lib/theme'
+  import Icon from './Icon.svelte'
   import SpaceGlyph from './SpaceGlyph.svelte'
 
   let { ws, hasTabs }: { ws: Workspace; hasTabs: boolean } = $props()
@@ -73,6 +74,16 @@
   {:else}
     <button class="name" ondblclick={start} title={t('wsHeader.renameTitle')}>{ws.name}</button>
   {/if}
+  <!-- New folder at the top of the pinned ones: shown while the sidebar's space is hovered (the
+       pinned rows may leave no empty spot to right-click). -->
+  <button
+    class="new-folder"
+    title={t('folder.new')}
+    aria-label={t('folder.new')}
+    onclick={() => cmd({ type: 'folderNew', parentId: null })}
+  >
+    <Icon name="folderPlus" size={14} />
+  </button>
   {#if hasTabs}
     <button class="clear" title={t('wsHeader.clearTitle')} onclick={() => cmd({ type: 'clearTabs' })}>
       {t('wsHeader.clear')}
@@ -148,6 +159,37 @@
     background: rgba(0, 0, 0, 0.35);
     font-weight: 600;
     outline: none;
+  }
+
+  .new-folder {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--fg-muted);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  :global(.space:hover) .new-folder,
+  .new-folder:focus-visible {
+    opacity: 1;
+  }
+
+  .new-folder:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .new-folder {
+      transition: none;
+    }
   }
 
   .clear {
