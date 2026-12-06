@@ -2,6 +2,7 @@
 import { mount } from 'svelte'
 
 import Intro from './Intro.svelte'
+import './scrollbar.css'
 import './settings.css'
 
 mount(Intro, { target: document.getElementById('app')! })

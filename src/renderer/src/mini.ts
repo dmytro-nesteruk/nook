@@ -2,6 +2,7 @@
 import { mount } from 'svelte'
 
 import Mini from './Mini.svelte'
+import './scrollbar.css'
 import './settings.css'
 
 mount(Mini, { target: document.getElementById('app')! })

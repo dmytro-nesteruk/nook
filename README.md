@@ -97,6 +97,9 @@ Skip the hooks once: `LEFTHOOK=0 git commit …`.
   the site's tracking protection and permissions (ask, allowed or blocked, per profile).
   Auto-archive (`archive.ts`, as in Arc): unpinned tabs left unseen for 12 hours (Settings → General: a day,
   a week, a month or never) close and go to `archive.json`, the last 100; Ctrl+K finds and restores them.
+  `intro.ts` — the welcome window on first launch (language, Arc import, default browser, privacy, shortcuts)
+  and "What's new" after an update: the notes are `src/shared/whatsnew.ts`, written for people in every
+  language; add an entry there before a release that has something to tell.
   - `browser.ts` — the core; `split.ts` — split view (up to 3 tabs side by side); `privacy.ts` — session settings; `store.ts` — state persistence; `url.ts` — address bar.
 - `src/preload/` — bridge between the UI and the main process (sites don't get it).
 - `src/renderer/` — sidebar UI in Svelte.

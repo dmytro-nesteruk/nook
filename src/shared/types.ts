@@ -1,6 +1,7 @@
 // Types shared between the main process and the UI.
 import type { Lang, LangSetting, MessageKey } from './i18n'
 import type { SpaceIcon } from './space-icons'
+import type { WhatsNewEntry } from './whatsnew'
 
 export interface Tab {
   id: string
@@ -214,6 +215,8 @@ export interface PersistedState {
   archiveAfter: ArchiveAfter
   /** The welcome screen was shown (main/intro.ts): only a brand-new profile hasn't seen it. */
   welcomed: boolean
+  /** The version whose "What's new" was seen (shared/whatsnew.ts); none: a profile from before it. */
+  seenVersion?: string
   /** Interface language; 'system' follows Windows. */
   language: LangSetting
   window?: WindowBounds
@@ -247,6 +250,8 @@ export interface UiState {
   lang: Lang
   /** The "new version available" card in the sidebar; null means show nothing. */
   update: UpdateState | null
+  /** The "What's new in Nook X" card in the sidebar: the version, or null (nothing new to tell). */
+  whatsNew: string | null
   runtime: {
     loading: string[]
     loaded: string[]
@@ -473,6 +478,9 @@ export type Command =
   // Welcome / What's new screen (intro.html):
   /** Close the screen: the welcome is done (or skipped), the notes are read. */
   | { type: 'introDone' }
+  /** The sidebar's "What's new" card: open the notes, or hide the card until the next version. */
+  | { type: 'whatsNewOpen' }
+  | { type: 'whatsNewDismiss' }
   // Mini window commands (apply only to the mini window they came from):
   | { type: 'miniReady' }
   | { type: 'miniNavigate'; input: string }
@@ -583,6 +591,8 @@ export interface IntroState {
   settings: Omit<SettingsState, 'section' | 'openSeq'>
   /** The active space's colors: the window's side panel is painted with them. */
   theme: SpaceTheme
+  /** "What's new": the notes to show, newest first. */
+  notes: WhatsNewEntry[]
 }
 
 /** A space's look: its accent, gradient, tint, grain (renderer lib/theme.ts). */

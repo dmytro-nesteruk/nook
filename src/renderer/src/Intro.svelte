@@ -78,6 +78,10 @@
     return [c[0], c[1] ?? `color-mix(in oklab, ${c[0]} 65%, white)`, c[2] ?? c[0]]
   })
 
+  /** Keys in the notes are written the Windows way: on macOS, ⌘ etc. */
+  const withKeys = (text: string): string =>
+    isMac ? text.replace(/Ctrl+[^s,;:.)]+/g, (combo) => formatKeys(combo, true)) : text
+
   function onkeydown(e: KeyboardEvent): void {
     if (e.key === 'Escape') done()
   }
@@ -281,7 +285,22 @@
         </footer>
       {:else}
         <section class="body">
-          <h1>{t('intro.whatsnew', { version: s.version })}</h1>
+          <h1>{t('intro.whatsnew', { version: s.notes[0]?.version ?? s.version })}</h1>
+          <p class="lead">{t('intro.whatsnewLead')}</p>
+          {#each s.notes as entry, i (entry.version)}
+            {#if i > 0}<h2 class="version">Nook {entry.version}</h2>{/if}
+            <ul class="notes">
+              {#each entry.items as item (item.title.en)}
+                <li>
+                  <span class="badge"><Icon name={item.icon as IconName} size={17} /></span>
+                  <span>
+                    <span class="title">{item.title[s.lang]}</span>
+                    <span class="hint">{withKeys(item.text[s.lang])}</span>
+                  </span>
+                </li>
+              {/each}
+            </ul>
+          {/each}
         </section>
         <footer>
           <span class="grow"></span>
@@ -511,7 +530,9 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 44px 40px 12px;
+    /* The scrolling starts below the ✕ in the corner; the scrollbar stays off the page's right edge. */
+    margin: 34px 6px 0 0;
+    padding: 10px 34px 12px 40px;
   }
 
   h1 {
@@ -755,6 +776,50 @@
     font-family: inherit;
     font-size: 12px;
     white-space: nowrap;
+  }
+
+  /* ---------- What's new ---------- */
+
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 500px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .notes li {
+    display: flex;
+    gap: 14px;
+  }
+
+  .notes .title {
+    display: block;
+    margin: 2px 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .notes .hint {
+    margin: 0;
+  }
+
+  .badge {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: color-mix(in oklab, var(--ws) 22%, var(--panel));
+    color: color-mix(in oklab, var(--ws) 60%, white);
+  }
+
+  h2.version {
+    margin: 26px 0 14px;
+    color: var(--fg-muted);
   }
 
   /* ---------- Buttons ---------- */

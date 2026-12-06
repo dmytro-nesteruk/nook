@@ -79,6 +79,7 @@ import type {
   UiState,
   Workspace,
 } from '../shared/types'
+import { latestNotes, notesSince } from '../shared/whatsnew'
 import { allowlistEntry, onBlocked, setAllowlist } from './adblock'
 import { type ArcSpace, parseArc, summarize, toWorkspace } from './arc-import'
 import { ARCHIVE_DEFAULT, Archive, dueTabs, isArchiveAfter } from './archive'
@@ -229,6 +230,8 @@ function defaultState(language: LangSetting = 'system'): PersistedState {
     downloads: { ask: false, dir: null },
     archiveAfter: ARCHIVE_DEFAULT,
     welcomed: false,
+    // A new profile has nothing to catch up on: its welcome shows what Nook is now.
+    seenVersion: app.getVersion(),
     language,
   }
 }
@@ -384,6 +387,7 @@ function sanitize(raw: Json): PersistedState {
     archiveAfter: isArchiveAfter(raw.archiveAfter) ? raw.archiveAfter : ARCHIVE_DEFAULT,
     // A profile from before the welcome screen has been in use already: no welcome for it.
     welcomed: raw.welcomed !== false,
+    seenVersion: isStr(raw.seenVersion) ? raw.seenVersion : undefined,
     window: validBounds ? { x: b.x, y: b.y, width: b.width, height: b.height } : undefined,
     windowMaximized: !!raw.windowMaximized,
     language,
@@ -919,6 +923,7 @@ export class Browser {
       tr('palette.sidebar.kw'),
     )
     add('settings', tr('palette.settings'), () => this.openSettings(), 'Ctrl+,', tr('palette.settings.kw'))
+    add('whats-new', tr('palette.whatsNew'), () => this.showIntro('whatsnew'), undefined, tr('palette.whatsNew.kw'))
     add(
       'settings-privacy',
       tr('palette.settingsPrivacy'),
@@ -1040,6 +1045,7 @@ export class Browser {
       downloads: this.downloads.list(),
       lang: currentLang(),
       update: this.updater.card(),
+      whatsNew: notesSince(this.state.seenVersion, app.getVersion()).length ? app.getVersion() : null,
       extensionsPartition: !ws.temporary && this.extensions.list().length ? partitionFor(ws) : null,
       runtime: {
         loading: [...this.views].filter(([, r]) => r.loading).map(([id]) => id),
@@ -1193,6 +1199,10 @@ export class Browser {
         return this.updater.install()
       case 'updateDismiss':
         return this.updater.dismiss()
+      case 'whatsNewOpen':
+        return this.showIntro('whatsnew')
+      case 'whatsNewDismiss':
+        return this.markNotesSeen()
       case 'openSettings':
         return this.openSettings(
           ['general', 'privacy', 'downloads', 'extensions'].includes(c.section ?? '') ? c.section : undefined,
@@ -2336,13 +2346,27 @@ export class Browser {
       version: app.getVersion(),
       settings: this.settingsState(),
       theme: { color, colors, tint, grain, glass },
+      // The ones not seen yet; opened from the palette with nothing new, the latest.
+      notes:
+        mode === 'whatsnew'
+          ? (() => {
+              const unseen = notesSince(this.state.seenVersion, app.getVersion())
+              return unseen.length ? unseen : latestNotes(app.getVersion())
+            })()
+          : [],
     })
   }
 
   /** Closed by its button or the ✕: the welcome counts as seen either way. */
   private introClosed(mode: IntroState['mode']): void {
-    if (mode !== 'welcome' || this.state.welcomed) return
-    this.state.welcomed = true
+    if (mode === 'welcome') this.state.welcomed = true
+    // Either way, what this version brings has been seen: no "What's new" card for it.
+    this.markNotesSeen()
+  }
+
+  /** The running version's notes count as read: the card goes. */
+  private markNotesSeen(): void {
+    this.state.seenVersion = app.getVersion()
     this.changed()
   }
 

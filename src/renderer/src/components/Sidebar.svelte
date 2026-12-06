@@ -15,6 +15,7 @@
   import TabList from './TabList.svelte'
   import TitleBar from './TitleBar.svelte'
   import UpdateCard from './UpdateCard.svelte'
+  import WhatsNewCard from './WhatsNewCard.svelte'
   import WorkspaceBar from './WorkspaceBar.svelte'
   import WorkspaceHeader from './WorkspaceHeader.svelte'
 
@@ -126,6 +127,9 @@
       </div>
     {/each}
   </div>
+  {#if s.whatsNew}
+    <WhatsNewCard version={s.whatsNew} />
+  {/if}
   {#if s.update}
     <UpdateCard update={s.update} />
   {/if}

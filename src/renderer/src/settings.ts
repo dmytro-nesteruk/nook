@@ -2,6 +2,7 @@
 import { mount } from 'svelte'
 
 import Settings from './Settings.svelte'
+import './scrollbar.css'
 import './settings.css'
 
 mount(Settings, { target: document.getElementById('app')! })
